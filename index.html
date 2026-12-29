@@ -1,0 +1,302 @@
+@@ -1,5 +1,11 @@
+
+R3 MANAGER
+
+@@ -57,6 +63,21 @@
+let adminClicks = 0;
+let adminUnlocked = false;
+
+* ```
+     // Configuration Firebase (Projet: multijoeurs)
+  
+  ```
+
+* ```
+     const firebaseConfig = {
+  
+  ```
+
+* ```
+         apiKey: "AIzaSyBefHxLARzKvmEvsh8RR9DC92ntNC3ngVM",
+  
+  ```
+
+* ```
+         authDomain: "multijoeurs.firebaseapp.com",
+  
+  ```
+
+* ```
+         projectId: "multijoeurs",
+  
+  ```
+
+* ```
+         storageBucket: "multijoeurs.firebasestorage.app",
+  
+  ```
+
+* ```
+         messagingSenderId: "835853801740",
+  
+  ```
+
+* ```
+         appId: "1:835853801740:web:38a74094895536fbcd1129",
+  
+  ```
+
+* ```
+         measurementId: "G-SKKHWZ3VYP"
+  
+  ```
+
+* ```
+     };
+  
+  ```
+
+* ```
+     let db = null;
+  
+  ```
+
+* ```
+     try {
+  
+  ```
+
+* ```
+         if (window.firebase) {
+  
+  ```
+
+* ```
+             firebase.initializeApp(firebaseConfig);
+  
+  ```
+
+* ```
+             db = firebase.firestore();
+  
+  ```
+
+* ```
+         }
+  
+  ```
+
+* ```
+     } catch (e) { console.warn("Firebase init error:", e); }
+  
+  ```
+
+* ```
+     function showToast(msg, isError = false) {
+  
+  ```
+
+@@ -162,6 +183,39 @@
+try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
+}
+
+* ```
+     function syncClubsFromFirebase() {
+  
+  ```
+
+* ```
+         if (!db) return;
+  
+  ```
+
+* ```
+         // Écoute en temps réel de la collection "clubs"
+  
+  ```
+
+* ```
+         db.collection("clubs").onSnapshot(snap => {
+  
+  ```
+
+* ```
+             if (snap.empty) return;
+  
+  ```
+
+* ```
+             const fbClubs = [];
+  
+  ```
+
+* ```
+             snap.forEach(doc => {
+  
+  ```
+
+* ```
+                 const d = doc.data();
+  
+  ```
+
+* ```
+                 fbClubs.push({
+  
+  ```
+
+* ```
+                     id: doc.id,
+  
+  ```
+
+* ```
+                     name: d.name || d.clubName || "Club",
+  
+  ```
+
+* ```
+                     manager: d.manager || d.managerName || d.email || "Manager",
+  
+  ```
+
+* ```
+                     isUser: d.name === state.clubName || doc.id === "user",
+  
+  ```
+
+* ```
+                     pts: d.pts || 0,
+  
+  ```
+
+* ```
+                     played: d.played || 0,
+  
+  ```
+
+* ```
+                     w: d.w || 0,
+  
+  ```
+
+* ```
+                     d: d.d || 0,
+  
+  ```
+
+* ```
+                     l: d.l || 0,
+  
+  ```
+
+* ```
+                     gf: d.gf || 0,
+  
+  ```
+
+* ```
+                     ga: d.ga || 0,
+  
+  ```
+
+* ```
+                     ovr: d.ovr || 60
+  
+  ```
+
+* ```
+                 });
+  
+  ```
+
+* ```
+             });
+  
+  ```
+
+* ```
+             fbClubs.forEach(fc => {
+  
+  ```
+
+* ```
+                 const idx = state.league.findIndex(c => c.id === fc.id || c.name === fc.name);
+  
+  ```
+
+* ```
+                 if (idx >= 0) {
+  
+  ```
+
+* ```
+                     state.league[idx] = { ...state.league[idx], ...fc };
+  
+  ```
+
+* ```
+                 } else {
+  
+  ```
+
+* ```
+                     const aiIdx = state.league.findIndex(c => !c.isUser && (!c.manager || c.manager === "IA"));
+  
+  ```
+
+* ```
+                     if (aiIdx >= 0) state.league[aiIdx] = fc;
+  
+  ```
+
+* ```
+                     else state.league.push(fc);
+  
+  ```
+
+* ```
+                 }
+  
+  ```
+
+* ```
+             });
+  
+  ```
+
+* ```
+             saveLocal();
+  
+  ```
+
+* ```
+             if (currentTab === "standings" || currentTab === "admin") renderView();
+  
+  ```
+
+* ```
+         }, err => console.warn("Erreur lecture Firestore:", err));
+  
+  ```
+
+* ```
+     }
+  
+  ```
+
+* ```
+     function getTeamOvr() {
+  
+  ```
+
+@@ -589,6 +643,7 @@
+}
+});
+
+* ```
+         syncClubsFromFirebase();
+         renderView();
+     });
+  
+  ```
