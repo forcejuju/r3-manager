@@ -526,6 +526,7 @@
         const IP_ACCOUNTS_KEY = 'r3_manager_ip_accounts_v1';
         const MAX_ACCOUNTS_PER_IP = 2;
         const MAX_YOUTH_PLAYERS = 15;
+        const MAX_SQUAD_PLAYERS = 27;
         const DIVISIONS = ['Régional 3', 'Régional 2', 'Régional 1', 'National 3', 'National 2', 'National 1', 'Ligue 2', 'Ligue 1'];
         const RIVAL_CLUBS = [
             'US Chauvigny', 'SO Châtellerault', 'FC Bressuire', 'ES Guéret', 'CA Neuville',
@@ -544,6 +545,7 @@
 
         let state = null;
         let currentTab = 'dashboard';
+        let squadTeamFilter = 'A';
         let matchTimer = null;
         let liveMatch = null;
         let modalCallback = null;
@@ -645,6 +647,9 @@
         }
 
         function recruitYouthPlayer(cost) {
+            if (state.squad.length >= MAX_SQUAD_PLAYERS) {
+                return showToast(`Effectif complet (${MAX_SQUAD_PLAYERS}/${MAX_SQUAD_PLAYERS} joueurs maximum) ! Enlevez un joueur d'abord.`, 'error');
+            }
             const currentYouths = state.squad.filter(p => p.age <= 19).length;
             if (currentYouths >= MAX_YOUTH_PLAYERS) {
                 return showToast(`Centre de formation complet (${MAX_YOUTH_PLAYERS}/${MAX_YOUTH_PLAYERS} jeunes maximum) !`, 'error');
@@ -656,13 +661,14 @@
             const p = generatePlayer(pos, baseOvr);
             p.age = rand(16, 19);
             p.starter = false;
+            p.team = 'B';
             p.xp = rand(15, 50);
             p.level = 1;
             p.value = Math.round(Math.pow(p.ovr / 50, 4) * 18000);
             state.squad.push(p);
             saveGame();
             renderView();
-            showToast(`🎓 Nouveau talent formé : ${p.name} (${p.pos}, ${p.age} ans, ${p.ovr} OVR) • ${currentYouths + 1}/${MAX_YOUTH_PLAYERS} !`, 'success');
+            showToast(`🎓 Nouveau talent formé (Équipe B) : ${p.name} (${p.pos}, ${p.age} ans, ${p.ovr} OVR) • ${currentYouths + 1}/${MAX_YOUTH_PLAYERS} !`, 'success');
         }
 
         function getIpAccountCount() {
@@ -1217,10 +1223,11 @@
         function toggleStarter(id) {
             const p = state.squad.find(x => x.id === id);
             if (!p) return;
+            const team = p.team || (p.starter ? 'A' : 'B');
             if (!p.starter) {
-                const starters = state.squad.filter(x => x.starter);
+                const starters = state.squad.filter(x => x.starter && (x.team || 'A') === team);
                 if (starters.length >= 11) {
-                    return showToast('Vous avez déjà 11 titulaires ! Retirez un joueur d\'abord.', 'error');
+                    return showToast(`Vous avez déjà 11 titulaires en Équipe ${team} ! Retirez un joueur d'abord.`, 'error');
                 }
                 p.starter = true;
             } else {
@@ -1228,6 +1235,51 @@
             }
             saveGame();
             renderView();
+        }
+
+        function setSquadTeamFilter(team) {
+            squadTeamFilter = team;
+            renderView();
+        }
+
+        function movePlayerTeam(id) {
+            const p = state.squad.find(x => x.id === id);
+            if (!p) return;
+            const currentTeam = p.team || (p.starter ? 'A' : 'B');
+            const nextTeam = currentTeam === 'A' ? 'B' : 'A';
+            p.team = nextTeam;
+            p.starter = false;
+            saveGame();
+            renderView();
+            showToast(`${p.name} transféré en Équipe ${nextTeam} !`, 'success');
+        }
+
+        function replaceSquadPlayer(id) {
+            const idx = state.squad.findIndex(x => x.id === id);
+            if (idx === -1) return;
+            const oldP = state.squad[idx];
+            const teamLabel = oldP.team || (oldP.starter ? 'A' : 'B');
+            const baseOvr = 52 + (state.divisionIdx * 3);
+            const newP = generatePlayer(oldP.pos, baseOvr);
+            newP.team = teamLabel;
+            newP.starter = oldP.starter;
+            state.squad.splice(idx, 1, newP);
+            saveGame();
+            renderView();
+            showToast(`🔄 ${oldP.name} remplacé par ${newP.name} (${newP.pos}, ${newP.ovr} OVR) en Équipe ${teamLabel} !`, 'success');
+        }
+
+        function removeSquadPlayer(id) {
+            const idx = state.squad.findIndex(x => x.id === id);
+            if (idx === -1) return;
+            if (state.squad.length <= 11) {
+                return showToast('Impossible : il faut garder au moins 11 joueurs dans l\'effectif !', 'error');
+            }
+            const oldP = state.squad[idx];
+            state.squad.splice(idx, 1);
+            saveGame();
+            renderView();
+            showToast(`🗑️ ${oldP.name} retiré de l'effectif (${state.squad.length}/${MAX_SQUAD_PLAYERS}).`, 'info');
         }
 
         function changePlayerNat(id, code) {
@@ -1242,22 +1294,40 @@
         }
 
         function renderSquad() {
-            const startersCount = state.squad.filter(p => p.starter).length;
+            // Assure que chaque joueur a bien une équipe A ou B assignée
+            state.squad.forEach(p => {
+                if (!p.team) p.team = p.starter ? 'A' : 'B';
+            });
+            const teamA = state.squad.filter(p => p.team === 'A');
+            const teamB = state.squad.filter(p => p.team === 'B');
+            const visibleList = squadTeamFilter === 'A' ? teamA : teamB;
+            const startersCount = visibleList.filter(p => p.starter).length;
             const totalValue = state.squad.reduce((sum, p) => sum + (p.value || 0), 0);
+            const isFull = state.squad.length >= MAX_SQUAD_PLAYERS;
+
             return `<div class="card" style="margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
                 <div>
-                    <h3 style="margin:0;color:#10b981;">👥 Effectif (${state.squad.length} joueurs)</h3>
-                    <div style="font-size:12px;color:#94a3b8;">Titulaires : <strong>${startersCount}/11</strong> • Valeur totale : <strong style="color:#f59e0b;">${formatMoney(totalValue)}</strong></div>
+                    <h3 style="margin:0;color:#10b981;">👥 Effectif (<span style="color:${isFull ? '#ef4444' : '#f8fafc'};">${state.squad.length} / ${MAX_SQUAD_PLAYERS}</span> joueurs)</h3>
+                    <div style="font-size:12px;color:#94a3b8;margin-top:3px;">
+                        Équipe ${squadTeamFilter} : <strong>${visibleList.length} joueurs</strong> • Titulaires : <strong>${startersCount}/11</strong> • Valeur totale : <strong style="color:#f59e0b;">${formatMoney(totalValue)}</strong>
+                    </div>
                 </div>
-                <button class="btn-secondary" onclick="switchTab('medical')">🏥 Soigner la fatigue</button>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                    <button class="${squadTeamFilter === 'A' ? 'btn-primary' : 'btn-secondary'}" onclick="setSquadTeamFilter('A')">🟢 Équipe A (${teamA.length})</button>
+                    <button class="${squadTeamFilter === 'B' ? 'btn-primary' : 'btn-secondary'}" onclick="setSquadTeamFilter('B')">🔵 Équipe B (${teamB.length})</button>
+                    <button class="btn-secondary" onclick="switchTab('medical')">🏥 Soigner</button>
+                </div>
             </div>
             <div class="card" style="overflow-x:auto;">
-                <table>
-                    <thead><tr><th>Statut</th><th>Joueur</th><th>Nationalité</th><th>Poste</th><th>OVR</th><th>Fatigue</th><th>Buts/P.D</th><th>Valeur</th></tr></thead>
+                ${visibleList.length === 0
+                    ? `<p style="color:#94a3b8;font-size:13px;margin:0;">Aucun joueur en Équipe ${squadTeamFilter}. Utilisez le bouton <strong>⇄ Équipe</strong> sur un joueur pour le déplacer ici.</p>`
+                    : `<table>
+                    <thead><tr><th>Statut</th><th>Joueur</th><th>Nat.</th><th>Poste</th><th>OVR</th><th>Fatigue</th><th>Buts/P.D</th><th>Valeur</th><th>Actions</th></tr></thead>
                     <tbody>
-                        ${state.squad.map(p => {
+                        ${visibleList.map(p => {
                             const fat = p.fatigue || 0;
                             const fatColor = fat >= 70 ? '#ef4444' : fat >= 40 ? '#f59e0b' : '#10b981';
+                            const otherTeam = p.team === 'A' ? 'B' : 'A';
                             return `<tr>
                                 <td>
                                     <button class="${p.starter ? 'btn-primary' : 'btn-secondary'}" style="padding:4px 8px;font-size:11px;" onclick="toggleStarter('${p.id}')">
@@ -1275,418 +1345,48 @@
                                 <td style="color:${fatColor};font-weight:700;">${fat}%</td>
                                 <td>${p.goals || 0} / ${p.assists || 0}</td>
                                 <td style="color:#f59e0b;font-weight:600;">${formatMoney(p.value)}</td>
+                                <td>
+                                    <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                                        <button class="btn-secondary" style="padding:4px 7px;font-size:11px;" title="Envoyer en Équipe ${otherTeam}" onclick="movePlayerTeam('${p.id}')">⇄ Éq. ${otherTeam}</button>
+                                        <button class="btn-primary" style="padding:4px 7px;font-size:11px;" title="Enlever et remplacer par un nouveau joueur du même poste" onclick="replaceSquadPlayer('${p.id}')">🔄 Remplacer</button>
+                                        <button class="btn-danger" style="padding:4px 7px;font-size:11px;" title="Retirer de l'effectif" onclick="removeSquadPlayer('${p.id}')">🗑️</button>
+                                    </div>
+                                </td>
                             </tr>`;
                         }).join('')}
                     </tbody>
-                </table>
+                </table>`}
             </div>`;
         }
-
-        function renderMatch() {
-            const next = getNextFixture();
-            if (!next && !liveMatch) {
-                return `<div class="card" style="text-align:center;padding:36px;">
-                    <h3>Saison ${state.season} terminée !</h3>
-                    <button class="btn-primary" onclick="advanceSeason()">⏭ Lancer la Saison ${state.season + 1}</button>
-                </div>`;
-            }
-            const m = liveMatch || {
-                home: next.match.home,
-                away: next.match.away,
-                homeScore: 0,
-                awayScore: 0,
-                elapsed: 0,
-                running: false,
-                speed: 1,
-                ballX: 50,
-                ballY: 50,
-                events: ['En attente du coup d\'envoi (durée : 3 minutes réelles).']
-            };
-            const min = Math.floor((m.elapsed / 180) * 90);
-            const rem = Math.max(0, 180 - m.elapsed);
-            const rm = String(Math.floor(rem / 60)).padStart(2, '0');
-            const rs = String(rem % 60).padStart(2, '0');
-
-            return `<div class="card" style="margin-bottom:14px;">
-                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
-                    <div style="font-size:20px;font-weight:900;">${m.home} <span style="color:#10b981;">${m.homeScore} - ${m.awayScore}</span> ${m.away}</div>
-                    <div style="font-size:14px;font-weight:800;color:#f59e0b;">⏱️ ${min}' (${rm}:${rs} restant)</div>
-                </div>
-                <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
-                    ${!liveMatch ? `<button class="btn-primary" onclick="startLiveMatch()">▶ Coup d'envoi (3 min)</button>` : `
-                        <button class="btn-primary" onclick="toggleLiveMatch()">${m.running ? '⏸ Pause' : '▶ Reprendre'}</button>
-                        <button class="btn-secondary" onclick="setMatchSpeed(1)" style="${m.speed===1?'border-color:#10b981;color:#10b981;':''}">x1</button>
-                        <button class="btn-secondary" onclick="setMatchSpeed(2)" style="${m.speed===2?'border-color:#10b981;color:#10b981;':''}">x2</button>
-                        <button class="btn-secondary" onclick="setMatchSpeed(4)" style="${m.speed===4?'border-color:#10b981;color:#10b981;':''}">x4</button>
-                    `}
-                </div>
-            </div>
-            <div class="pitch" style="margin-bottom:14px;">
-                <div class="pitch-midline"></div>
-                <div class="pitch-circle"></div>
-                <div class="pitch-box-left"></div>
-                <div class="pitch-box-right"></div>
-                <div class="pitch-ball" style="left:${m.ballX}%;top:${m.ballY}%;"></div>
-            </div>
-            <div class="card">
-                <h4 style="margin:0 0 8px 0;color:#94a3b8;font-size:12px;text-transform:uppercase;">Fil du match</h4>
-                <div style="max-height:170px;overflow-y:auto;font-size:13px;display:flex;flex-direction:column;gap:5px;">
-                    ${m.events.map(e => `<div style="padding:4px 8px;background:#0b0f19;border-radius:6px;border:1px solid #1e293b;">${e}</div>`).join('')}
-                </div>
-            </div>`;
-        }
-
-        function startLiveMatch() {
-            const next = getNextFixture();
-            if (!next) return;
-            liveMatch = {
-                home: next.match.home,
-                away: next.match.away,
-                homeScore: 0,
-                awayScore: 0,
-                elapsed: 0,
-                running: true,
-                speed: 1,
-                ballX: 50,
-                ballY: 50,
-                events: [`0' — Coup d'envoi entre ${next.match.home} et ${next.match.away} !`]
-            };
-            runMatchLoop();
-            renderView();
-        }
-
-        function toggleLiveMatch() {
-            if (!liveMatch) return;
-            liveMatch.running = !liveMatch.running;
-            renderView();
-        }
-
-        function setMatchSpeed(sp) {
-            if (!liveMatch) return;
-            liveMatch.speed = sp;
-            runMatchLoop();
-            renderView();
-        }
-
-        function runMatchLoop() {
-            if (matchTimer) clearInterval(matchTimer);
-            const intervalMs = Math.max(180, Math.floor(1000 / (liveMatch ? liveMatch.speed : 1)));
-            matchTimer = setInterval(() => {
-                if (!liveMatch || !liveMatch.running) return;
-                liveMatch.elapsed += 1;
-                liveMatch.ballX = rand(12, 88);
-                liveMatch.ballY = rand(14, 86);
-                const min = Math.floor((liveMatch.elapsed / 180) * 90);
-                if (Math.random() < 0.032) {
-                    const isHomeGoal = Math.random() < 0.52;
-                    if (isHomeGoal) {
-                        liveMatch.homeScore++;
-                        liveMatch.events.unshift(`${min}' — ⚽ BUT pour ${liveMatch.home} !`);
-                    } else {
-                        liveMatch.awayScore++;
-                        liveMatch.events.unshift(`${min}' — ⚽ BUT pour ${liveMatch.away} !`);
-                    }
-                    const scorer = pick(state.squad.filter(p => p.starter)) || pick(state.squad);
-                    if (scorer) { scorer.goals = (scorer.goals || 0) + 1; }
-                }
-                if (liveMatch.elapsed >= 180) {
-                    clearInterval(matchTimer);
-                    matchTimer = null;
-                    finishLiveMatch();
-                    return;
-                }
-                if (currentTab === 'match') renderView();
-            }, intervalMs);
-        }
-
-        function finishLiveMatch() {
-            if (!liveMatch) return;
-            const roundMatches = state.fixtures[state.round] || [];
-            roundMatches.forEach(m => {
-                if (m.home === liveMatch.home && m.away === liveMatch.away) {
-                    m.played = true;
-                    m.homeScore = liveMatch.homeScore;
-                    m.awayScore = liveMatch.awayScore;
-                } else if (!m.played) {
-                    m.played = true;
-                    m.homeScore = rand(0, 3);
-                    m.awayScore = rand(0, 3);
-                }
-                const ht = state.league.find(t => t.name === m.home);
-                const at = state.league.find(t => t.name === m.away);
-                if (ht && at) {
-                    ht.p++; at.p++;
-                    ht.gf += m.homeScore; ht.ga += m.awayScore;
-                    at.gf += m.awayScore; at.ga += m.homeScore;
-                    if (m.homeScore > m.awayScore) { ht.w++; ht.pts += 3; at.l++; }
-                    else if (m.homeScore < m.awayScore) { at.w++; at.pts += 3; ht.l++; }
-                    else { ht.d++; at.d++; ht.pts++; at.pts++; }
-                }
-            });
-            state.league.forEach(t => {
-                if (!t.isUser && Math.random() < 0.25) t.ovr = Math.min(92, t.ovr + 1);
-            });
-            const userMatch = roundMatches.find(m => m.home === state.clubName || m.away === state.clubName);
-            const isWin = userMatch && ((userMatch.home === state.clubName && userMatch.homeScore > userMatch.awayScore) || (userMatch.away === state.clubName && userMatch.awayScore > userMatch.homeScore));
-            const bonus = (isWin ? 6000 : 2500) + (state.stadiumLevel - 1) * 1500;
-            state.budget += bonus;
-            state.squad.forEach(p => {
-                p.xp = (p.xp || 0) + (p.starter ? 25 : 10);
-                p.fatigue = Math.min(100, (p.fatigue || 0) + (p.starter ? 14 : 4));
-                p.level = p.level || 1;
-                if (p.xp >= 100) {
-                    p.xp -= 100; p.level++; p.ovr = Math.min(99, p.ovr + 1);
-                    p.value = Math.round(Math.pow(p.ovr / 50, 4) * 18000);
-                }
-            });
-            if ((state.round + 1) % 4 === 0) {
-                const top = getSortedLeague()[0];
-                const month = Math.floor((state.round + 1) / 4);
-                state.managerMonthAwards = state.managerMonthAwards || [];
-                state.managerMonthAwards.push(`S${state.season} Mois ${month} : ${top.isUser ? state.managerName + ' (' + state.clubName + ')' : top.name}`);
-                if (top.isUser) {
-                    state.budget += 10000;
-                    showToast('🏆 Vous êtes Manager du Mois ! +10 000 €', 'success');
-                }
-            }
-            state.round++;
-            const summary = `${liveMatch.home} ${liveMatch.homeScore} - ${liveMatch.awayScore} ${liveMatch.away}`;
-            liveMatch = null;
-            saveGame();
-            switchTab('dashboard');
-            showToast(`Fin du match : ${summary} • +${formatMoney(bonus)}`, isWin ? 'success' : 'info');
-        }
-
-        function bidOnPlayer(id) {
-            const p = state.transfers.find(x => x.id === id);
-            if (!p) return;
-            const nextBid = p.currentBid + 5000;
-            if (state.budget < nextBid) return showToast(`Budget insuffisant (${formatMoney(nextBid)} requis)`, 'error');
-            p.currentBid = nextBid;
-            p.bidder = state.clubName;
-            p.isUserHighest = true;
-            saveGame();
-            renderView();
-            showToast(`Enchère placée : ${formatMoney(nextBid)} sur ${p.name} !`, 'success');
-        }
-
         function claimAuction(id) {
+            if (state.squad.length >= MAX_SQUAD_PLAYERS) {
+                return showToast(`Effectif complet (${MAX_SQUAD_PLAYERS}/${MAX_SQUAD_PLAYERS} joueurs maximum) ! Enlevez un joueur d'abord.`, 'error');
+            }
             const idx = state.transfers.findIndex(x => x.id === id);
             if (idx === -1) return;
             const p = state.transfers[idx];
             if (state.budget < p.currentBid) return showToast('Budget insuffisant pour finaliser l\'achat.', 'error');
             state.budget -= p.currentBid;
-            state.squad.push({ ...p, starter: false, xp: 0, level: 1, fatigue: 0, goals: 0, assists: 0 });
+            state.squad.push({ ...p, starter: false, team: 'A', xp: 0, level: 1, fatigue: 0, goals: 0, assists: 0 });
             state.transfers.splice(idx, 1);
             state.transfers.push(createAuctionPlayer(52 + state.divisionIdx * 3));
             saveGame();
             renderView();
-            showToast(`🎉 ${p.name} rejoint votre club !`, 'success');
+            showToast(`🎉 ${p.name} rejoint votre club (${state.squad.length}/${MAX_SQUAD_PLAYERS}) !`, 'success');
         }
 
         function signFreeAgent(id) {
+            if (state.squad.length >= MAX_SQUAD_PLAYERS) {
+                return showToast(`Effectif complet (${MAX_SQUAD_PLAYERS}/${MAX_SQUAD_PLAYERS} joueurs maximum) ! Enlevez un joueur d'abord.`, 'error');
+            }
             const idx = state.freeAgents.findIndex(x => x.id === id);
             if (idx === -1) return;
             const p = state.freeAgents[idx];
-            state.squad.push({ ...p, starter: false });
+            state.squad.push({ ...p, starter: false, team: 'B' });
             state.freeAgents.splice(idx, 1);
             saveGame();
             renderView();
-            showToast(`✅ Agent libre recruté : ${p.name}`, 'success');
-        }
-
-        function renderTransfers() {
-            return `<div class="card" style="margin-bottom:16px;overflow-x:auto;">
-                <h3 style="margin:0 0 10px 0;color:#10b981;">🔄 Transferts — Enchères (1h)</h3>
-                <table>
-                    <thead><tr><th>Joueur</th><th>Poste</th><th>OVR</th><th>Enchère actuelle</th><th>Temps</th><th>Action</th></tr></thead>
-                    <tbody>
-                        ${state.transfers.map(p => `<tr>
-                            <td>${p.natFlag} <strong>${p.name}</strong></td>
-                            <td>${p.pos}</td>
-                            <td><strong>${p.ovr}</strong></td>
-                            <td style="color:#f59e0b;font-weight:700;">${formatMoney(p.currentBid)} <span style="font-size:11px;color:#94a3b8;">(${p.bidder})</span></td>
-                            <td>${formatAuctionTime(p.endsAt)}</td>
-                            <td style="display:flex;gap:6px;">
-                                <button class="btn-primary" style="padding:4px 8px;font-size:11px;" onclick="bidOnPlayer('${p.id}')">+5 000 €</button>
-                                ${p.isUserHighest ? `<button class="btn-secondary" style="padding:4px 8px;font-size:11px;" onclick="claimAuction('${p.id}')">Finaliser</button>` : ''}
-                            </td>
-                        </tr>`).join('')}
-                    </tbody>
-                </table>
-            </div>
-            <div class="card" style="overflow-x:auto;">
-                <h3 style="margin:0 0 10px 0;">🆓 Joueurs libres (Gratuit)</h3>
-                <table>
-                    <thead><tr><th>Joueur</th><th>Poste</th><th>Âge</th><th>OVR</th><th>Action</th></tr></thead>
-                    <tbody>
-                        ${state.freeAgents.map(p => `<tr>
-                            <td>${p.natFlag} <strong>${p.name}</strong></td>
-                            <td>${p.pos}</td>
-                            <td>${p.age} ans</td>
-                            <td><strong>${p.ovr}</strong></td>
-                            <td><button class="btn-primary" style="padding:4px 8px;font-size:11px;" onclick="signFreeAgent('${p.id}')">Signer gratuit</button></td>
-                        </tr>`).join('')}
-                    </tbody>
-                </table>
-            </div>`;
-        }
-
-        function renderMercatoLive() {
-            return `<div class="card" style="text-align:center;padding:48px 24px;border-color:rgba(245,158,11,0.35);">
-                <div style="font-size:48px;margin-bottom:12px;">🔴</div>
-                <h2 style="margin:0 0 8px 0;">Mercato Live</h2>
-                <div style="display:inline-block;padding:4px 12px;border-radius:999px;background:rgba(245,158,11,0.15);color:#f59e0b;font-weight:800;font-size:12px;margin-bottom:14px;">PROCHAINEMENT</div>
-                <p style="color:#94a3b8;max-width:460px;margin:0 auto 20px auto;font-size:14px;">Le marché des transferts en direct entre managers arrive très bientôt !</p>
-                <button class="btn-primary" onclick="switchTab('transfers')">Voir les enchères en cours</button>
-            </div>`;
-        }
-
-        function healPlayer(id) {
-            const p = state.squad.find(x => x.id === id);
-            if (!p) return;
-            if (state.budget < 1000) return showToast('Budget insuffisant (1 000 € requis)', 'error');
-            state.budget -= 1000;
-            p.fatigue = 0;
-            saveGame();
-            renderView();
-            showToast(`🏥 ${p.name} est totalement reposé !`, 'success');
-        }
-
-        function healAllPlayers() {
-            const cost = 5000;
-            if (state.budget < cost) return showToast('Budget insuffisant (5 000 € requis)', 'error');
-            state.budget -= cost;
-            state.squad.forEach(p => { p.fatigue = 0; });
-            saveGame();
-            renderView();
-            showToast('🏥 Tout l\'effectif est remis à 0% de fatigue !', 'success');
-        }
-
-        function renderMedical() {
-            return `<div class="card" style="margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
-                <div>
-                    <h3 style="margin:0;color:#10b981;">🏥 Centre Médical & Fatigue</h3>
-                    <div style="font-size:12px;color:#94a3b8;">Reposez vos joueurs pour éviter les blessures et garder un bon rendement.</div>
-                </div>
-                <button class="btn-primary" onclick="healAllPlayers()">Soigner tout l'effectif (5 000 €)</button>
-            </div>
-            <div class="card" style="overflow-x:auto;">
-                <table>
-                    <thead><tr><th>Joueur</th><th>Poste</th><th>Fatigue</th><th>Action</th></tr></thead>
-                    <tbody>
-                        ${state.squad.map(p => `<tr>
-                            <td>${p.natFlag} <strong>${p.name}</strong></td>
-                            <td>${p.pos}</td>
-                            <td style="font-weight:700;color:${(p.fatigue||0)>=70?'#ef4444':(p.fatigue||0)>=40?'#f59e0b':'#10b981'};">${p.fatigue || 0}%</td>
-                            <td><button class="btn-secondary" style="padding:4px 8px;font-size:11px;" onclick="healPlayer('${p.id}')">Soigner (1 000 €)</button></td>
-                        </tr>`).join('')}
-                    </tbody>
-                </table>
-            </div>`;
-        }
-
-        function upgradeInfra(type) {
-            const key = type === 'stadium' ? 'stadiumLevel' : type === 'training' ? 'trainingLevel' : 'youthLevel';
-            const lvl = state[key] || 1;
-            if (lvl >= 5) return showToast('Déjà au niveau maximum (5/5) !', 'info');
-            const cost = lvl * 15000;
-            if (state.budget < cost) return showToast(`Budget insuffisant (${formatMoney(cost)} requis)`, 'error');
-            state.budget -= cost;
-            state[key] = lvl + 1;
-            saveGame();
-            renderView();
-            showToast(`Amélioration réussie ! Niveau ${lvl + 1}/5`, 'success');
-        }
-
-        function renderInfra() {
-            const items = [
-                { key: 'stadium', title: '🏟️ Stade', lvl: state.stadiumLevel || 1, desc: 'Augmente les recettes à chaque match.' },
-                { key: 'training', title: '🏋️ Centre d\'entraînement', lvl: state.trainingLevel || 1, desc: 'Bonus d\'XP lors des entraînements.' },
-                { key: 'youth', title: '🎓 Centre de formation', lvl: state.youthLevel || 1, desc: 'Améliore le niveau des jeunes détectés.' }
-            ];
-            return `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px;">
-                ${items.map(it => `<div class="card">
-                    <h3 style="margin:0 0 6px 0;">${it.title}</h3>
-                    <div style="font-size:13px;color:#94a3b8;margin-bottom:10px;">${it.desc}</div>
-                    <div style="font-size:18px;font-weight:800;color:#10b981;margin-bottom:10px;">Niveau ${it.lvl} / 5</div>
-                    <button class="btn-primary" ${it.lvl >= 5 ? 'disabled' : ''} onclick="upgradeInfra('${it.key}')">
-                        ${it.lvl >= 5 ? 'Niveau MAX' : `Améliorer (${formatMoney(it.lvl * 15000)})`}
-                    </button>
-                </div>`).join('')}
-            </div>`;
-        }
-
-        function scoutPlayer() {
-            const cost = 2500;
-            if (state.budget < cost) return showToast('Budget insuffisant (2 500 € requis)', 'error');
-            state.budget -= cost;
-            const p = generatePlayer(pick(['GK', 'DEF', 'MID', 'ATT']), 54 + state.divisionIdx * 3);
-            state.scouted.unshift(p);
-            saveGame();
-            renderView();
-            showToast(`🔍 Pépite trouvée : ${p.name} (${p.ovr} OVR) !`, 'success');
-        }
-
-        function signScouted(id) {
-            const idx = state.scouted.findIndex(x => x.id === id);
-            if (idx === -1) return;
-            const p = state.scouted[idx];
-            if (state.budget < p.value) return showToast(`Budget insuffisant (${formatMoney(p.value)} requis)`, 'error');
-            state.budget -= p.value;
-            state.squad.push({ ...p, starter: false });
-            state.scouted.splice(idx, 1);
-            saveGame();
-            renderView();
-            showToast(`✅ ${p.name} recruté !`, 'success');
-        }
-
-        function renderScouting() {
-            return `<div class="card" style="margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
-                <div>
-                    <h3 style="margin:0;color:#10b981;">🔍 Cellule de Scouting</h3>
-                    <div style="font-size:12px;color:#94a3b8;">Envoyez vos recruteurs dénicher des talents pour votre club.</div>
-                </div>
-                <button class="btn-primary" onclick="scoutPlayer()">Lancer un scouting (2 500 €)</button>
-            </div>
-            <div class="card">
-                ${state.scouted.length === 0 ? '<p style="color:#94a3b8;font-size:13px;">Aucun joueur repéré pour l\'instant.</p>' : `<table>
-                    <thead><tr><th>Joueur</th><th>Poste</th><th>OVR</th><th>Prix</th><th>Action</th></tr></thead>
-                    <tbody>
-                        ${state.scouted.map(p => `<tr>
-                            <td>${p.natFlag} <strong>${p.name}</strong></td>
-                            <td>${p.pos}</td>
-                            <td><strong>${p.ovr}</strong></td>
-                            <td style="color:#f59e0b;">${formatMoney(p.value)}</td>
-                            <td><button class="btn-primary" style="padding:4px 8px;font-size:11px;" onclick="signScouted('${p.id}')">Recruter</button></td>
-                        </tr>`).join('')}
-                    </tbody>
-                </table>`}
-            </div>`;
-        }
-
-        function renderManager() {
-            const topScorers = [...state.squad].sort((a, b) => (b.goals || 0) - (a.goals || 0)).slice(0, 5);
-            const topAssists = [...state.squad].sort((a, b) => (b.assists || 0) - (a.assists || 0)).slice(0, 5);
-            const sorted = getSortedLeague().slice(0, 5);
-            return `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;">
-                <div class="card">
-                    <h3 style="margin:0 0 8px 0;color:#10b981;">🏆 Managers du mois</h3>
-                    ${sorted.map((t, i) => `<div style="padding:5px 0;border-bottom:1px solid #1e293b;font-size:13px;">${i+1}. <strong>${t.isUser ? state.managerName : 'Coach ' + t.name}</strong> — ${t.pts} pts</div>`).join('')}
-                </div>
-                <div class="card">
-                    <h3 style="margin:0 0 8px 0;color:#f59e0b;">⚽ Meilleurs Buteurs</h3>
-                    ${topScorers.map((p, i) => `<div style="padding:5px 0;border-bottom:1px solid #1e293b;font-size:13px;">${i+1}. ${p.natFlag} <strong>${p.name}</strong> — ${p.goals || 0} buts</div>`).join('')}
-                </div>
-                <div class="card">
-                    <h3 style="margin:0 0 8px 0;color:#60a5fa;">🎯 Meilleurs Passeurs</h3>
-                    ${topAssists.map((p, i) => `<div style="padding:5px 0;border-bottom:1px solid #1e293b;font-size:13px;">${i+1}. ${p.natFlag} <strong>${p.name}</strong> — ${p.assists || 0} P.D.</div>`).join('')}
-                </div>
-            </div>
-            <div class="card" style="margin-top:14px;">
-                <h3 style="margin:0 0 8px 0;">Palmarès Manager du Mois</h3>
-                ${(state.managerMonthAwards || []).length === 0 ? '<p style="color:#94a3b8;font-size:13px;">Aucun trophée remis cette saison (remis tous les 4 matchs).</p>' : state.managerMonthAwards.map(a => `<div style="padding:4px 0;font-size:13px;">🏅 ${a}</div>`).join('')}
-            </div>`;
+            showToast(`✅ Agent libre recruté (Équipe B) : ${p.name} (${state.squad.length}/${MAX_SQUAD_PLAYERS})`, 'success');
         }
 
         function playNationalCupRoundNow() {
@@ -1713,6 +1413,22 @@
             }
             saveGame();
             renderView();
+        }
+
+        function signScouted(id) {
+            if (state.squad.length >= MAX_SQUAD_PLAYERS) {
+                return showToast(`Effectif complet (${MAX_SQUAD_PLAYERS}/${MAX_SQUAD_PLAYERS} joueurs maximum) ! Enlevez un joueur d'abord.`, 'error');
+            }
+            const idx = state.scouted.findIndex(x => x.id === id);
+            if (idx === -1) return;
+            const p = state.scouted[idx];
+            if (state.budget < p.value) return showToast(`Budget insuffisant (${formatMoney(p.value)} requis)`, 'error');
+            state.budget -= p.value;
+            state.squad.push({ ...p, starter: false, team: 'A' });
+            state.scouted.splice(idx, 1);
+            saveGame();
+            renderView();
+            showToast(`✅ ${p.name} recruté (${state.squad.length}/${MAX_SQUAD_PLAYERS}) !`, 'success');
         }
 
         function playUCLCampaign() {
