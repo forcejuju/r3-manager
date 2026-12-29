@@ -262,6 +262,10 @@
             <nav class="sidebar-nav" id="sidebar-nav" style="display:flex;flex-direction:column;gap:4px;flex:1;">
                 <button class="nav-btn active" data-tab="dashboard" onclick="switchTab('dashboard')">🏠 Tableau de bord</button>
                 <button class="nav-btn" data-tab="squad" onclick="switchTab('squad')">👥 Effectif</button>
+                <div style="display:flex;gap:4px;padding:0 6px 4px 18px;">
+                    <button class="nav-btn" style="padding:5px 8px;font-size:11px;justify-content:center;background:rgba(16,185,129,0.08);border-color:rgba(16,185,129,0.2);" onclick="squadTeamFilter='A';switchTab('squad')">🟢 Équipe A</button>
+                    <button class="nav-btn" style="padding:5px 8px;font-size:11px;justify-content:center;background:rgba(59,130,246,0.08);border-color:rgba(59,130,246,0.2);" onclick="squadTeamFilter='B';switchTab('squad')">🔵 Équipe B</button>
+                </div>
                 <button class="nav-btn" data-tab="xp" onclick="switchTab('xp')">📈 XP Joueurs</button>
                 <button class="nav-btn" data-tab="calendar" onclick="switchTab('calendar')">📅 Calendrier</button>
                 <button class="nav-btn" data-tab="standings" onclick="switchTab('standings')">📊 Classement</button>
@@ -1220,6 +1224,50 @@
             }
         }
 
+        function renderChat() {
+            const mpMessages = (window.mpAPI && typeof window.mpAPI.getChat === 'function') ? window.mpAPI.getChat() : [];
+            const messages = mpMessages.length > 0 ? mpMessages : (state.chatGeneral || []);
+            const pmMessages = state.chatPM || [];
+            const isOnline = window.mpAPI && window.mpAPI.getUserId() !== 'hors-ligne';
+
+            return `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;">
+                <div class="card" style="display:flex;flex-direction:column;gap:12px;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                        <h3 style="margin:0;color:#10b981;">💬 Tchat Général</h3>
+                        <span style="font-size:11px;font-weight:700;color:${isOnline ? '#10b981' : '#94a3b8'};">${isOnline ? '● En ligne (Firebase)' : '● Mode local'}</span>
+                    </div>
+                    <div style="background:#0b0f19;border:1px solid #1e293b;border-radius:10px;padding:12px;height:300px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;">
+                        ${messages.length === 0
+                            ? '<div style="color:#64748b;font-size:13px;">Aucun message pour le moment.</div>'
+                            : messages.map(m => `<div style="padding:8px 10px;border-radius:8px;background:#131b2e;border:1px solid #1e293b;">
+                                <div style="display:flex;justify-content:space-between;font-size:11px;color:#94a3b8;margin-bottom:3px;">
+                                    <strong style="color:#f8fafc;">${m.sender || 'Coach'}</strong>
+                                    <span>${m.time || ''}</span>
+                                </div>
+                                <div style="font-size:13px;color:#e2e8f0;">${m.text || ''}</div>
+                            </div>`).join('')}
+                    </div>
+                    <form onsubmit="event.preventDefault(); sendChat();" style="display:flex;gap:8px;">
+                        <input id="chat-input" type="text" placeholder="Écrire un message à tous les managers..." style="flex:1;padding:9px 12px;">
+                        <button type="submit" class="btn-primary">Envoyer</button>
+                    </form>
+                </div>
+                <div class="card" style="display:flex;flex-direction:column;gap:12px;">
+                    <h3 style="margin:0;color:#60a5fa;">✉️ Messages Privés (MP)</h3>
+                    <div style="background:#0b0f19;border:1px solid #1e293b;border-radius:10px;padding:12px;height:300px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;">
+                        ${pmMessages.map(m => `<div style="padding:8px 10px;border-radius:8px;background:#131b2e;border:1px solid #1e293b;">
+                            <div style="display:flex;justify-content:space-between;font-size:11px;color:#94a3b8;margin-bottom:3px;">
+                                <strong style="color:#60a5fa;">${m.sender || 'Agent'}</strong>
+                                <span>${m.time || ''}</span>
+                            </div>
+                            <div style="font-size:13px;color:#e2e8f0;">${m.text || ''}</div>
+                        </div>`).join('')}
+                    </div>
+                    <div style="font-size:12px;color:#94a3b8;">Astuce : utilisez le tchat général pour défier ou discuter avec les clubs connectés.</div>
+                </div>
+            </div>`;
+        }
+
         function toggleStarter(id) {
             const p = state.squad.find(x => x.id === id);
             if (!p) return;
@@ -1389,102 +1437,135 @@
             showToast(`✅ Agent libre recruté (Équipe B) : ${p.name} (${state.squad.length}/${MAX_SQUAD_PLAYERS})`, 'success');
         }
 
-        function playNationalCupRoundNow() {
-            const cup = state.nationalCup;
-            if (!cup || cup.eliminated || cup.won) return;
-            const win = Math.random() < 0.6;
-            const score = win ? `${rand(1, 3)} - 0` : `0 - ${rand(1, 3)}`;
-            if (win) {
-                const bonus = cup.round * 5000;
-                state.budget += bonus;
-                cup.history.unshift(`Tour ${cup.round} vs ${cup.nextOpponent} : ✅ Victoire (${score}) +${formatMoney(bonus)}`);
-                if (cup.round >= 5) {
-                    cup.won = true;
-                    showToast('🏆 CHAMPION DE LA COUPE NATIONALE !', 'success');
-                } else {
-                    cup.round++;
-                    cup.nextOpponent = pick(RIVAL_CLUBS);
-                    showToast(`✅ Qualifié au tour suivant ! +${formatMoney(bonus)}`, 'success');
-                }
-            } else {
-                cup.eliminated = true;
-                cup.history.unshift(`Tour ${cup.round} vs ${cup.nextOpponent} : ❌ Défaite (${score})`);
-                showToast('❌ Éliminé de la Coupe Nationale.', 'error');
+        function ensureTransferExtras() {
+            const baseOvr = 52 + (state.divisionIdx || 0) * 3;
+            if (!Array.isArray(state.loanPool) || state.loanPool.length === 0) {
+                state.loanPool = Array.from({ length: 4 }, () => {
+                    const p = generatePlayer(pick(['DEF', 'MID', 'ATT']), baseOvr + rand(1, 6));
+                    p.loanFee = Math.max(2000, Math.round((p.value || 18000) * 0.25));
+                    return p;
+                });
             }
-            saveGame();
-            renderView();
+            if (!Array.isArray(state.swapPool) || state.swapPool.length === 0) {
+                state.swapPool = Array.from({ length: 4 }, () => generatePlayer(pick(['GK', 'DEF', 'MID', 'ATT']), baseOvr + rand(1, 5)));
+            }
         }
 
-        function signScouted(id) {
+        function loanPlayer(id) {
+            ensureTransferExtras();
             if (state.squad.length >= MAX_SQUAD_PLAYERS) {
-                return showToast(`Effectif complet (${MAX_SQUAD_PLAYERS}/${MAX_SQUAD_PLAYERS} joueurs maximum) ! Enlevez un joueur d'abord.`, 'error');
+                return showToast(`Effectif complet (${MAX_SQUAD_PLAYERS}/${MAX_SQUAD_PLAYERS} joueurs maximum) !`, 'error');
             }
-            const idx = state.scouted.findIndex(x => x.id === id);
+            const idx = state.loanPool.findIndex(x => x.id === id);
             if (idx === -1) return;
-            const p = state.scouted[idx];
-            if (state.budget < p.value) return showToast(`Budget insuffisant (${formatMoney(p.value)} requis)`, 'error');
-            state.budget -= p.value;
-            state.squad.push({ ...p, starter: false, team: 'A' });
-            state.scouted.splice(idx, 1);
+            const p = state.loanPool[idx];
+            const fee = p.loanFee || 3000;
+            if (state.budget < fee) return showToast(`Budget insuffisant (${formatMoney(fee)} requis)`, 'error');
+            state.budget -= fee;
+            state.squad.push({ ...p, starter: false, team: 'A', onLoan: true });
+            state.loanPool.splice(idx, 1);
             saveGame();
             renderView();
-            showToast(`✅ ${p.name} recruté (${state.squad.length}/${MAX_SQUAD_PLAYERS}) !`, 'success');
+            showToast(`🤝 ${p.name} arrive en prêt pour la saison (-${formatMoney(fee)}) !`, 'success');
         }
 
-        function playUCLCampaign() {
-            const rivals = ['Real Madrid', 'Bayern Munich', 'FC Barcelone', 'Inter Milan', 'Arsenal'];
-            const opp = pick(rivals);
-            const win = Math.random() < 0.5;
-            state.uclHistory = state.uclHistory || [];
-            if (win) {
-                state.budget += 25000;
-                state.uclHistory.unshift(`⭐ Victoire vs ${opp} (+25 000 €)`);
-                showToast(`⭐ Victoire européenne contre ${opp} !`, 'success');
-            } else {
-                state.uclHistory.unshift(`❌ Défaite vs ${opp}`);
-                showToast(`Défaite en Ligue des Champions contre ${opp}.`, 'info');
-            }
+        function swapPlayer(targetId) {
+            ensureTransferExtras();
+            const sel = document.getElementById('swap-offered-select');
+            const offeredId = sel ? sel.value : '';
+            if (!offeredId) return showToast('Choisissez un joueur de votre effectif à échanger.', 'error');
+            if (state.squad.length <= 11) return showToast('Gardez au moins 11 joueurs dans votre effectif.', 'error');
+
+            const offeredIdx = state.squad.findIndex(x => x.id === offeredId);
+            const targetIdx = state.swapPool.findIndex(x => x.id === targetId);
+            if (offeredIdx === -1 || targetIdx === -1) return;
+
+            const offered = state.squad[offeredIdx];
+            const target = state.swapPool[targetIdx];
+            state.squad.splice(offeredIdx, 1, { ...target, starter: false, team: offered.team || 'A' });
+            state.swapPool.splice(targetIdx, 1, offered);
             saveGame();
             renderView();
+            showToast(`🔁 Échange validé : ${offered.name} ⇄ ${target.name} !`, 'success');
         }
 
-        function advanceSeason() {
-            const sorted = getSortedLeague();
-            const rank = sorted.findIndex(t => t.isUser) + 1;
-            if (rank <= 2 && state.divisionIdx < DIVISIONS.length - 1) {
-                state.divisionIdx++;
-                showToast(`🎉 PROMOTION en ${DIVISIONS[state.divisionIdx]} !`, 'success');
-            } else if (rank >= 16 && state.divisionIdx > 0) {
-                state.divisionIdx--;
-                showToast(`⬇️ Relégation en ${DIVISIONS[state.divisionIdx]}.`, 'error');
-            }
-            state.season++;
-            if (state.season % 4 === 0) {
-                const wcWinner = pick(['France', 'Brésil', 'Argentine', 'Espagne', 'Maroc', 'Sénégal']);
-                state.worldCupHistory = state.worldCupHistory || [];
-                state.worldCupHistory.push({ season: state.season, winner: wcWinner });
-                showToast(`🌍 Coupe du Monde S${state.season} : 🏆 ${wcWinner} champion !`, 'success');
-            }
-            state.round = 0;
-            state.league.forEach(t => { t.pts = 0; t.p = 0; t.w = 0; t.d = 0; t.l = 0; t.gf = 0; t.ga = 0; });
-            state.fixtures = generateFixtures(state.league);
-            state.nationalCup = { round: 1, eliminated: false, won: false, lastResult: 'En attente', nextOpponent: pick(RIVAL_CLUBS), history: [] };
-            saveGame();
-            renderView();
-        }
+        function renderTransfers() {
+            ensureTransferExtras();
+            const swapCandidates = state.squad.filter(p => !p.starter);
+            const poolForSwap = swapCandidates.length > 0 ? swapCandidates : state.squad;
 
-        function renderChat() {
-            const mpMsgs = window.mpAPI ? window.mpAPI.getChat() : [];
-            const msgs = mpMsgs.length > 0 ? mpMsgs : state.chatGeneral;
-            return `<div class="card">
-                <h3 style="margin:0 0 10px 0;color:#10b981;">💬 Tchat Général ${mpMsgs.length > 0 ? '(Multijoueur en direct)' : ''}</h3>
-                <div style="max-height:320px;overflow-y:auto;background:#0b0f19;border:1px solid #1e293b;border-radius:10px;padding:10px;margin-bottom:10px;display:flex;flex-direction:column;gap:8px;">
-                    ${msgs.map(m => `<div style="font-size:13px;"><strong style="color:#60a5fa;">${m.sender}</strong> <span style="font-size:11px;color:#64748b;">${m.time || ''}</span><div>${m.text}</div></div>`).join('')}
+            return `<div class="card" style="margin-bottom:16px;overflow-x:auto;">
+                <h3 style="margin:0 0 10px 0;color:#10b981;">🔄 Transferts — Enchères (1h)</h3>
+                <table>
+                    <thead><tr><th>Joueur</th><th>Poste</th><th>OVR</th><th>Enchère actuelle</th><th>Temps</th><th>Action</th></tr></thead>
+                    <tbody>
+                        ${state.transfers.map(p => `<tr>
+                            <td>${p.natFlag} <strong>${p.name}</strong></td>
+                            <td>${p.pos}</td>
+                            <td><strong>${p.ovr}</strong></td>
+                            <td style="color:#f59e0b;font-weight:700;">${formatMoney(p.currentBid)} <span style="font-size:11px;color:#94a3b8;">(${p.bidder})</span></td>
+                            <td>${formatAuctionTime(p.endsAt)}</td>
+                            <td style="display:flex;gap:6px;">
+                                <button class="btn-primary" style="padding:4px 8px;font-size:11px;" onclick="bidOnPlayer('${p.id}')">+5 000 €</button>
+                                ${p.isUserHighest ? `<button class="btn-secondary" style="padding:4px 8px;font-size:11px;" onclick="claimAuction('${p.id}')">Finaliser</button>` : ''}
+                            </td>
+                        </tr>`).join('')}
+                    </tbody>
+                </table>
+            </div>
+            <div class="card" style="margin-bottom:16px;overflow-x:auto;">
+                <h3 style="margin:0 0 10px 0;color:#60a5fa;">🤝 Prêts (Saison)</h3>
+                <table>
+                    <thead><tr><th>Joueur</th><th>Poste</th><th>Âge</th><th>OVR</th><th>Indemnité</th><th>Action</th></tr></thead>
+                    <tbody>
+                        ${state.loanPool.map(p => `<tr>
+                            <td>${p.natFlag} <strong>${p.name}</strong></td>
+                            <td>${p.pos}</td>
+                            <td>${p.age} ans</td>
+                            <td><strong>${p.ovr}</strong></td>
+                            <td style="color:#f59e0b;font-weight:700;">${formatMoney(p.loanFee || 3000)}</td>
+                            <td><button class="btn-secondary" style="padding:4px 8px;font-size:11px;" onclick="loanPlayer('${p.id}')">Emprunter</button></td>
+                        </tr>`).join('')}
+                    </tbody>
+                </table>
+            </div>
+            <div class="card" style="margin-bottom:16px;overflow-x:auto;">
+                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+                    <h3 style="margin:0;color:#a78bfa;">🔁 Échange de joueurs</h3>
+                    <div style="display:flex;align-items:center;gap:8px;font-size:12px;">
+                        <span style="color:#94a3b8;">Votre joueur proposé :</span>
+                        <select id="swap-offered-select">
+                            ${poolForSwap.map(p => `<option value="${p.id}">${p.name} (${p.pos}, ${p.ovr} OVR)</option>`).join('')}
+                        </select>
+                    </div>
                 </div>
-                <div style="display:flex;gap:8px;">
-                    <input id="chat-input" type="text" placeholder="Écrire un message..." style="flex:1;" onkeydown="if(event.key==='Enter')sendChat()">
-                    <button class="btn-primary" onclick="sendChat()">Envoyer</button>
-                </div>
+                <table>
+                    <thead><tr><th>Joueur visé</th><th>Poste</th><th>Âge</th><th>OVR</th><th>Action</th></tr></thead>
+                    <tbody>
+                        ${state.swapPool.map(p => `<tr>
+                            <td>${p.natFlag} <strong>${p.name}</strong></td>
+                            <td>${p.pos}</td>
+                            <td>${p.age} ans</td>
+                            <td><strong>${p.ovr}</strong></td>
+                            <td><button class="btn-primary" style="padding:4px 8px;font-size:11px;" onclick="swapPlayer('${p.id}')">Proposer l'échange</button></td>
+                        </tr>`).join('')}
+                    </tbody>
+                </table>
+            </div>
+            <div class="card" style="overflow-x:auto;">
+                <h3 style="margin:0 0 10px 0;">🆓 Joueurs libres (Gratuit)</h3>
+                <table>
+                    <thead><tr><th>Joueur</th><th>Poste</th><th>Âge</th><th>OVR</th><th>Action</th></tr></thead>
+                    <tbody>
+                        ${state.freeAgents.map(p => `<tr>
+                            <td>${p.natFlag} <strong>${p.name}</strong></td>
+                            <td>${p.pos}</td>
+                            <td>${p.age} ans</td>
+                            <td><strong>${p.ovr}</strong></td>
+                            <td><button class="btn-primary" style="padding:4px 8px;font-size:11px;" onclick="signFreeAgent('${p.id}')">Signer gratuit</button></td>
+                        </tr>`).join('')}
+                    </tbody>
+                </table>
             </div>`;
         }
 
@@ -1590,6 +1671,88 @@
                     <button class="btn-danger" onclick="localStorage.removeItem(IP_ACCOUNTS_KEY); showToast('Compteur IP réinitialisé.', 'info');">Réinitialiser limite IP</button>
                 </div>
             </div>`;
+        }
+
+        function runScouting() {
+            const cost = 5000;
+            if (state.budget < cost) return showToast('Budget insuffisant (5 000 € requis)', 'error');
+            state.budget -= cost;
+            const baseOvr = 54 + (state.divisionIdx || 0) * 3;
+            const prospect = generatePlayer(pick(['GK', 'DEF', 'MID', 'ATT']), baseOvr + rand(2, 9));
+            state.scouted = state.scouted || [];
+            state.scouted.unshift(prospect);
+            state.scouted = state.scouted.slice(0, 6);
+            saveGame();
+            renderView();
+            showToast(`🔍 Rapport reçu : ${prospect.name} (${prospect.pos}, ${prospect.ovr} OVR)`, 'success');
+        }
+
+        function signScouted(id) {
+            if (state.squad.length >= MAX_SQUAD_PLAYERS) {
+                return showToast(`Effectif complet (${MAX_SQUAD_PLAYERS}/${MAX_SQUAD_PLAYERS} joueurs maximum) !`, 'error');
+            }
+            state.scouted = state.scouted || [];
+            const idx = state.scouted.findIndex(p => p.id === id);
+            if (idx === -1) return;
+            const p = state.scouted[idx];
+            const fee = Math.max(4000, Math.round((p.value || 18000) * 0.6));
+            if (state.budget < fee) return showToast(`Budget insuffisant (${formatMoney(fee)} requis)`, 'error');
+            state.budget -= fee;
+            state.squad.push({ ...p, starter: false, team: 'A', xp: 0, level: 1, fatigue: 0, goals: 0, assists: 0 });
+            state.scouted.splice(idx, 1);
+            saveGame();
+            renderView();
+            showToast(`✅ ${p.name} a signé au club (-${formatMoney(fee)}) !`, 'success');
+        }
+
+        function renderScouting() {
+            const list = state.scouted || [];
+            return `<div class="card" style="margin-bottom:16px;border-color:rgba(16,185,129,0.4);">
+                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+                    <div>
+                        <h3 style="margin:0;color:#10b981;">🔍 Cellule de Scouting</h3>
+                        <div style="font-size:12px;color:#94a3b8;margin-top:3px;">Envoyez vos recruteurs découvrir des talents adaptés à la division <strong>${DIVISIONS[state.divisionIdx]}</strong>.</div>
+                    </div>
+                    <button class="btn-primary" onclick="runScouting()">🕵️ Lancer une prospection (5 000 €)</button>
+                </div>
+            </div>
+            <div class="card" style="overflow-x:auto;">
+                <h3 style="margin:0 0 10px 0;">Joueurs supervisés (${list.length})</h3>
+                ${list.length === 0
+                    ? '<p style="color:#94a3b8;font-size:13px;margin:0;">Aucun rapport de scouting pour le moment. Cliquez sur <strong>Lancer une prospection</strong>.</p>'
+                    : `<table>
+                        <thead><tr><th>Joueur</th><th>Poste</th><th>Âge</th><th>OVR</th><th>Indemnité estimée</th><th>Action</th></tr></thead>
+                        <tbody>
+                            ${list.map(p => {
+                                const fee = Math.max(4000, Math.round((p.value || 18000) * 0.6));
+                                return `<tr>
+                                    <td>${p.natFlag} <strong>${p.name}</strong></td>
+                                    <td>${p.pos}</td>
+                                    <td>${p.age} ans</td>
+                                    <td><strong style="color:#10b981;">${p.ovr}</strong></td>
+                                    <td style="color:#f59e0b;font-weight:700;">${formatMoney(fee)}</td>
+                                    <td><button class="btn-primary" style="padding:4px 8px;font-size:11px;" onclick="signScouted('${p.id}')">Recruter</button></td>
+                                </tr>`;
+                            }).join('')}
+                        </tbody>
+                    </table>`}
+            </div>`;
+        }
+
+        if (typeof renderMatch !== 'function') {
+            var renderMatch = () => `<div class="card"><h3>⚽ Match (3 min)</h3><p style="color:#94a3b8;">Utilisez le tableau de bord ou le calendrier pour lancer votre prochaine rencontre.</p></div>`;
+        }
+        if (typeof renderMercatoLive !== 'function') {
+            var renderMercatoLive = () => `<div class="card"><h3>🔴 Mercato Live</h3><p style="color:#94a3b8;">Les dernières rumeurs et enchères apparaîtront ici.</p></div>`;
+        }
+        if (typeof renderMedical !== 'function') {
+            var renderMedical = () => `<div class="card"><h3>🏥 Centre médical</h3><p style="color:#94a3b8;">Aucun joueur blessé à signaler.</p></div>`;
+        }
+        if (typeof renderInfra !== 'function') {
+            var renderInfra = () => `<div class="card"><h3>🏟️ Infrastructures</h3><p style="color:#94a3b8;">Stade Niv. ${state.stadiumLevel}/5 • Entraînement Niv. ${state.trainingLevel}/5 • Centre Niv. ${state.youthLevel}/5</p></div>`;
+        }
+        if (typeof renderManager !== 'function') {
+            var renderManager = () => `<div class="card"><h3>🏆 Manager</h3><p style="color:#94a3b8;">Coach : <strong>${state.managerName}</strong> • Club : <strong>${state.clubName}</strong></p></div>`;
         }
 
         function renderView() {
