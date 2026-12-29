@@ -282,6 +282,7 @@
                 <button class="nav-btn" data-tab="manager" onclick="switchTab('manager')">🏆 Manager</button>
                 <button class="nav-btn" data-tab="awards" onclick="switchTab('awards')">🏅 Récompenses</button>
                 <button class="nav-btn" data-tab="worldcup" onclick="switchTab('worldcup')">🌍 Coupe du Monde</button>
+                <button class="nav-btn" data-tab="journal" onclick="switchTab('journal')">📰 Journal des clubs</button>
                 <button class="nav-btn" data-tab="chat" onclick="switchTab('chat')">💬 Tchat & MP</button>
                 <button class="nav-btn" data-tab="admin" onclick="switchTab('admin')" style="color:#f59e0b;">⚙️ Admin</button>
             </nav>
@@ -476,6 +477,7 @@
             try {
                 const s = window.state;
                 const userTeam = s.league.find(t => t.isUser) || { pts: 0, ovr: 52 };
+                const startersA = (s.squad || []).filter(p => p.starter && (p.team || 'A') === 'A').length;
                 await setDoc(doc(mpDb, 'artifacts', appId, 'users', mpUser.uid, 'saves', 'main'), {
                     stateJson: JSON.stringify(s),
                     updatedAt: Date.now()
@@ -489,10 +491,33 @@
                     pts: userTeam.pts || 0,
                     ovr: userTeam.ovr || 52,
                     budget: s.budget || 0,
+                    startersCount: startersA,
+                    lineupReady: startersA >= 11,
                     updatedAt: Date.now()
                 });
             } catch (e) {
                 console.error('syncClubToMultiplayer error:', e);
+            }
+        }
+
+        async function distributeAidToAllClubs(amount) {
+            if (!mpDb || !mpUser) return false;
+            try {
+                const targets = mpClubs || [];
+                for (const c of targets) {
+                    if (!c.id) continue;
+                    const newBudget = (c.budget || 0) + amount;
+                    await setDoc(doc(mpDb, 'artifacts', appId, 'public', 'data', 'clubs', c.id), {
+                        ...c,
+                        budget: newBudget,
+                        lastAid: amount,
+                        updatedAt: Date.now()
+                    });
+                }
+                return true;
+            } catch (e) {
+                console.error('distributeAidToAllClubs error:', e);
+                return false;
             }
         }
 
@@ -518,6 +543,7 @@
             getClubs: () => mpClubs,
             getChat: () => mpChatMessages,
             syncClub: syncClubToMultiplayer,
+            distributeAid: distributeAidToAllClubs,
             sendChat: sendMultiplayerChat
         };
 
@@ -560,6 +586,30 @@
 
         function pick(arr) {
             return arr[Math.floor(Math.random() * arr.length)];
+        }
+
+        function showToast(msg, type = 'info') {
+            const container = document.getElementById('toast-container');
+            if (!container) return;
+            const toast = document.createElement('div');
+            toast.className = 'toast';
+            if (type === 'success') {
+                toast.style.borderColor = '#10b981';
+                toast.style.color = '#6ee7b7';
+            } else if (type === 'error') {
+                toast.style.borderColor = '#ef4444';
+                toast.style.color = '#fca5a5';
+            } else {
+                toast.style.borderColor = '#3b82f6';
+                toast.style.color = '#93c5fd';
+            }
+            toast.textContent = msg;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transition = 'opacity 0.3s ease';
+                setTimeout(() => toast.remove(), 300);
+            }, 3500);
         }
 
         function formatMoney(amount) {
@@ -795,6 +845,9 @@
                     { sender: 'Agent Mercato', text: 'Salut Coach, n\'hésite pas à consulter l\'onglet Transferts pour renforcer ton équipe.', time: '20:05' }
                 ],
                 worldCupHistory: [],
+                clubJournal: [
+                    { time: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }), club: clubName, text: `Création officielle du club ${clubName} en Régional 3.` }
+                ],
                 nationalCup: {
                     round: 1,
                     eliminated: false,
@@ -862,149 +915,117 @@
             return isMorning ? `Jour ${dayNum} • Matin (10h00)` : `Jour ${dayNum} • Soir (20h00)`;
         }
 
-        function playFriendlyMatch() {
-            const opp = pick(RIVAL_CLUBS);
-            const userScore = rand(0, 4);
-            const oppScore = rand(0, 3);
-            const win = userScore > oppScore;
-            const draw = userScore === oppScore;
-            const bonus = win ? 2500 : draw ? 1000 : 500;
-            state.budget += bonus;
-            state.squad.forEach(p => {
-                p.xp = (p.xp || 0) + (p.starter ? 12 : 5);
-                p.fatigue = Math.min(100, (p.fatigue || 0) + (p.starter ? 8 : 2));
-                p.level = p.level || 1;
-                if (p.xp >= 100) {
-                    p.xp -= 100;
-                    p.level++;
-                    p.ovr = Math.min(99, p.ovr + 1);
-                    p.value = Math.round(Math.pow(p.ovr / 50, 4) * 18000);
+        function addJournalEntry(club, text) {
+            if (!state) return;
+            if (!Array.isArray(state.clubJournal)) state.clubJournal = [];
+            const now = new Date();
+            const time = now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+            state.clubJournal.unshift({ time, club: club || state.clubName, text });
+            state.clubJournal = state.clubJournal.slice(0, 60);
+        }
+
+        function isLineupReady(squadList) {
+            const list = squadList || (state ? state.squad : []);
+            const startersA = list.filter(p => p.starter && (p.team || 'A') === 'A').length;
+            return startersA >= 11;
+        }
+
+        function getRealTimeMatchStatus() {
+            const now = new Date();
+            const h = now.getHours();
+            const m = now.getMinutes();
+            const timeStr = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+            let slotLabel = 'Prochain créneau : 10h00 (Championnat Matin)';
+            if (h >= 10 && h < 15) slotLabel = 'Créneau actif : 10h00 (Championnat Matin) • Prochain : 15h00 (Amical)';
+            else if (h >= 15 && h < 20) slotLabel = 'Créneau actif : 15h00 (Matchs Amicaux) • Prochain : 20h00 (Championnat Soir)';
+            else if (h >= 20) slotLabel = 'Créneau actif : 20h00 (Championnat Soir) • Prochain : Demain 10h00';
+            return { timeStr, slotLabel };
+        }
+
+        async function giveAidToAllClubs(amount = 50000) {
+            state.budget = (state.budget || 0) + amount;
+            let count = 1;
+            if (window.mpAPI && typeof window.mpAPI.getClubs === 'function') {
+                const clubs = window.mpAPI.getClubs();
+                if (clubs.length > 0) count = clubs.length;
+                if (window.mpAPI.distributeAid) {
+                    await window.mpAPI.distributeAid(amount);
                 }
-            });
+            }
+            addJournalEntry('Ligue R3', `💰 Aide financière exceptionnelle de ${formatMoney(amount)} versée à tous les clubs inscrits (${count} club(s)).`);
             saveGame();
             renderView();
-            showToast(`🤝 Amical (15h00) : ${state.clubName} ${userScore} - ${oppScore} ${opp} • +${formatMoney(bonus)} & XP !`, win ? 'success' : 'info');
+            showToast(`💰 Aide de ${formatMoney(amount)} distribuée à ${count} club(s) !`, 'success');
         }
 
-        function updateHeader() {
-            if (!state) return;
-            const sideDiv = document.getElementById('side-div-label');
-            const topClub = document.getElementById('top-club-name');
-            const topSeason = document.getElementById('top-season-badge');
-            const topBudget = document.getElementById('top-budget');
-            const topNextBtn = document.getElementById('top-next-btn');
-
-            const divName = DIVISIONS[state.divisionIdx] || 'Régional 3';
-            if (sideDiv) sideDiv.textContent = `${divName} • S${state.season}`;
-            if (topClub) topClub.textContent = state.clubName;
-            if (topSeason) topSeason.textContent = `${divName} • Saison ${state.season}`;
-            if (topBudget) topBudget.textContent = formatMoney(state.budget);
-            if (topNextBtn) {
-                const next = getNextFixture();
-                topNextBtn.textContent = next ? `📅 J${next.round} vs ${next.oppName}` : '📅 Saison terminée';
-            }
-        }
-
-        function showToast(msg, type = 'info') {
-            const container = document.getElementById('toast-container');
-            if (!container) return;
-            const el = document.createElement('div');
-            el.className = 'toast';
-            if (type === 'success') el.style.borderColor = '#10b981';
-            if (type === 'error') el.style.borderColor = '#ef4444';
-            el.textContent = msg;
-            container.appendChild(el);
-            setTimeout(() => { el.remove(); }, 3400);
-        }
-
-        function openModal({ title = '', desc = '', showInput = false, defaultValue = '', onConfirm = null }) {
-            const modal = document.getElementById('custom-modal');
-            const tEl = document.getElementById('modal-title');
-            const dEl = document.getElementById('modal-desc');
-            const iEl = document.getElementById('modal-input');
-            const btn = document.getElementById('modal-confirm-btn');
-            if (!modal) return;
-            tEl.textContent = title;
-            dEl.textContent = desc;
-            iEl.style.display = showInput ? 'block' : 'none';
-            iEl.value = defaultValue || '';
-            modalCallback = onConfirm;
-            btn.onclick = () => {
-                const val = iEl.value;
-                closeModal();
-                if (typeof modalCallback === 'function') modalCallback(val);
-            };
-            modal.style.display = 'flex';
-        }
-
-        function closeModal() {
-            const modal = document.getElementById('custom-modal');
-            if (modal) modal.style.display = 'none';
-            modalCallback = null;
-        }
-
-        function renderDashboard() {
-            const sorted = getSortedLeague();
-            const userRank = sorted.findIndex(t => t.isUser) + 1;
-            const userTeam = state.league.find(t => t.isUser) || { pts: 0, ovr: 52 };
+        function forceForfeitCheck() {
             const next = getNextFixture();
+            if (!next) return showToast('Aucun match à vérifier.', 'info');
+            const startersA = state.squad.filter(p => p.starter && (p.team || 'A') === 'A').length;
+            if (startersA >= 11) {
+                return showToast(`✅ Composition complète (${startersA}/11 titulaires en Équipe A). Aucun forfait !`, 'success');
+            }
+            const userTeam = state.league.find(t => t.isUser);
+            const oppTeam = state.league.find(t => t.name === next.oppName);
+            next.match.played = true;
+            next.match.homeScore = next.isHome ? 0 : 3;
+            next.match.awayScore = next.isHome ? 3 : 0;
+            if (userTeam) { userTeam.p += 1; userTeam.l += 1; userTeam.ga += 3; }
+            if (oppTeam) { oppTeam.p += 1; oppTeam.w += 1; oppTeam.pts += 3; oppTeam.gf += 3; }
+            state.round += 1;
+            addJournalEntry(state.clubName, `🚫 FORFAIT DÉCLARÉ (0-3) contre ${next.oppName} : composition incomplète (${startersA}/11 titulaires en Équipe A).`);
+            saveGame();
+            renderView();
+            showToast(`🚫 Forfait 0-3 contre ${next.oppName} (composition incomplète : ${startersA}/11) !`, 'error');
+        }
 
-            return `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;margin-bottom:16px;">
-                <div class="card">
-                    <div style="font-size:11px;color:#94a3b8;text-transform:uppercase;font-weight:700;">Classement</div>
-                    <div style="font-size:26px;font-weight:900;color:#10b981;">${userRank}<sup>e</sup> / 18</div>
-                    <div style="font-size:12px;color:#cbd5e1;">${userTeam.pts} pts • ${DIVISIONS[state.divisionIdx]}</div>
-                </div>
-                <div class="card">
-                    <div style="font-size:11px;color:#94a3b8;text-transform:uppercase;font-weight:700;">Prochain adversaire</div>
-                    <div style="font-size:18px;font-weight:800;color:#fff;margin-top:2px;">${next ? next.oppName : 'Fin de saison'}</div>
-                    <div style="font-size:12px;color:#94a3b8;">${next ? `J${next.round} • ${next.isHome ? 'Domicile' : 'Extérieur'} • ${next.oppRank}e (${next.oppTeam.ovr} OVR)` : 'Cliquez pour passer la saison'}</div>
-                </div>
-                <div class="card">
-                    <div style="font-size:11px;color:#94a3b8;text-transform:uppercase;font-weight:700;">Budget & Stade</div>
-                    <div style="font-size:22px;font-weight:900;color:#f59e0b;">${formatMoney(state.budget)}</div>
-                    <div style="font-size:12px;color:#cbd5e1;">Stade Niv. ${state.stadiumLevel}/5</div>
-                </div>
-            </div>
-            <div class="card" style="margin-bottom:16px;border-color:rgba(59,130,246,0.4);">
-                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
-                    <h3 style="margin:0;color:#60a5fa;">🌐 Vrais clubs inscrits (${window.mpAPI && window.mpAPI.getClubs().length > 0 ? window.mpAPI.getClubs().length : 1})</h3>
-                    <div style="display:flex;align-items:center;gap:8px;">
-                        <span style="font-size:11px;color:#10b981;font-weight:700;">● Synchronisé (Firebase: multijoeurs)</span>
-                        <button class="btn-secondary" style="padding:4px 8px;font-size:11px;" onclick="if(window.mpAPI) window.mpAPI.syncClub(); renderView(); showToast('Liste des clubs actualisée !', 'info');">🔄 Actualiser</button>
+        function renderJournal() {
+            const entries = state.clubJournal || [];
+            const rt = getRealTimeMatchStatus();
+            const clubs = window.mpAPI ? window.mpAPI.getClubs() : [];
+            const ready = isLineupReady();
+            return `<div class="card" style="margin-bottom:16px;border-color:rgba(16,185,129,0.4);">
+                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+                    <div>
+                        <h3 style="margin:0;color:#10b981;">📰 Journal des clubs — En direct</h3>
+                        <div style="font-size:12px;color:#94a3b8;margin-top:3px;">Heure réelle : <strong style="color:#f8fafc;">${rt.timeStr}</strong> • ${rt.slotLabel}</div>
+                    </div>
+                    <div style="display:flex;gap:8px;align-items:center;">
+                        <span style="font-size:11px;font-weight:700;padding:4px 10px;border-radius:999px;background:${ready ? 'rgba(16,185,129,0.15)' : 'rgba(239,68,68,0.15)'};color:${ready ? '#10b981' : '#ef4444'};border:1px solid ${ready ? 'rgba(16,185,129,0.3)' : 'rgba(239,68,68,0.3)'};">
+                            ${ready ? '✅ Compo Équipe A prête' : '⚠️ Compo incomplète (risque forfait)'}
+                        </span>
+                        <button class="btn-danger" onclick="forceForfeitCheck()">Vérifier forfait</button>
                     </div>
                 </div>
-                ${(() => {
-                    const clubs = window.mpAPI ? window.mpAPI.getClubs() : [];
-                    if (clubs.length === 0) {
-                        return `<div style="font-size:13px;color:#94a3b8;">Vous êtes actuellement le seul manager visible (<strong>${state.managerName}</strong> — ${state.clubName}, ${DIVISIONS[state.divisionIdx]}). Les autres joueurs apparaîtront ici dès qu'ils se connecteront !</div>`;
-                    }
-                    return `<div style="overflow-x:auto;"><table>
-                        <thead><tr><th>Manager</th><th>Club</th><th>Division</th><th>Pts</th><th>OVR</th><th>Statut</th></tr></thead>
-                        <tbody>
-                            ${clubs.map(c => `<tr>
-                                <td><strong>${c.managerName || 'Coach'}</strong></td>
-                                <td>${c.clubName || 'Club'}</td>
-                                <td>${DIVISIONS[c.divisionIdx] || 'Régional 3'}</td>
-                                <td><strong>${c.pts || 0}</strong></td>
-                                <td>${c.ovr || 52}</td>
-                                <td style="color:#10b981;font-weight:700;">● En ligne</td>
-                            </tr>`).join('')}
-                        </tbody>
-                    </table></div>`;
-                })()}
             </div>
-            <div class="card" style="margin-bottom:16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;">
-                <div>
-                    <div style="font-weight:800;font-size:15px;">${next ? `Prochain match (${getMatchSlotLabel(state.round)}) : ${next.match.home} vs ${next.match.away}` : 'Saison terminée !'}</div>
-                    <div style="font-size:12px;color:#94a3b8;">Journée ${Math.min(state.round + 1, state.fixtures.length)} / ${state.fixtures.length} • Programme : 10h00 (Championnat) • 15h00 (Amicaux) • 20h00 (Championnat)</div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;">
+                <div class="card">
+                    <h4 style="margin:0 0 10px 0;color:#60a5fa;">🗞️ Fil d'actualité des clubs</h4>
+                    <div style="max-height:360px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;">
+                        ${entries.length === 0
+                            ? '<div style="color:#64748b;font-size:13px;">Aucune actualité pour le moment.</div>'
+                            : entries.map(e => `<div style="padding:10px;border-radius:8px;background:#0b0f19;border:1px solid #1e293b;font-size:13px;">
+                                <div style="display:flex;justify-content:space-between;font-size:11px;color:#94a3b8;margin-bottom:3px;">
+                                    <strong style="color:#10b981;">${e.club}</strong>
+                                    <span>${e.time}</span>
+                                </div>
+                                <div>${e.text}</div>
+                            </div>`).join('')}
+                    </div>
                 </div>
-                <div style="display:flex;flex-wrap:wrap;gap:8px;">
-                    <button class="btn-secondary" onclick="playFriendlyMatch()">🤝 Match amical (15h00)</button>
-                    ${next
-                        ? `<button class="btn-primary" onclick="switchTab('match')">▶ Jouer le match (3 min)</button>`
-                        : `<button class="btn-primary" onclick="advanceSeason()">⏭ Passer à la Saison ${state.season + 1}</button>`
-                    }
+                <div class="card">
+                    <h4 style="margin:0 0 10px 0;color:#f59e0b;">🌐 État des compositions (Multijoueur)</h4>
+                    ${clubs.length === 0
+                        ? '<div style="color:#94a3b8;font-size:13px;">Aucun autre vrai club connecté pour le moment.</div>'
+                        : `<div style="display:flex;flex-direction:column;gap:8px;">
+                            ${clubs.map(c => {
+                                const ok = c.lineupReady !== false;
+                                return `<div style="padding:8px 10px;border-radius:8px;background:#0b0f19;border:1px solid #1e293b;display:flex;justify-content:space-between;align-items:center;font-size:13px;">
+                                    <div><strong>${c.clubName || 'Club'}</strong> <span style="font-size:11px;color:#94a3b8;">(${c.managerName || 'Coach'})</span></div>
+                                    <span style="font-size:11px;font-weight:700;color:${ok ? '#10b981' : '#ef4444'};">${ok ? '✅ Prêt' : '🚫 Forfait'}</span>
+                                </div>`;
+                            }).join('')}
+                        </div>`}
                 </div>
             </div>`;
         }
@@ -1666,6 +1687,8 @@
                 <h3 style="margin:0 0 12px 0;color:#f59e0b;">⚙️ Panneau Administrateur</h3>
                 <div style="display:flex;flex-wrap:wrap;gap:10px;">
                     <button class="btn-primary" onclick="state.budget += 100000; saveGame(); renderView(); showToast('+100 000 € ajoutés !', 'success');">+100 000 € Budget</button>
+                    <button class="btn-primary" style="background:#3b82f6;color:#fff;" onclick="giveAidToAllClubs(50000)">💰 Aide financière : +50 000 € à tous les clubs</button>
+                    <button class="btn-secondary" onclick="giveAidToAllClubs(25000)">💸 +25 000 € à tous les clubs</button>
                     <button class="btn-secondary" onclick="state.divisionIdx = DIVISIONS.length - 1; saveGame(); renderView(); showToast('Club promu en Ligue 1 !', 'success');">Passer en Ligue 1</button>
                     <button class="btn-secondary" onclick="state.stadiumLevel = 5; state.trainingLevel = 5; state.youthLevel = 5; saveGame(); renderView(); showToast('Infrastructures au niveau max !', 'success');">Infrastructures Niv. 5</button>
                     <button class="btn-danger" onclick="localStorage.removeItem(IP_ACCOUNTS_KEY); showToast('Compteur IP réinitialisé.', 'info');">Réinitialiser limite IP</button>
@@ -1755,6 +1778,92 @@
             var renderManager = () => `<div class="card"><h3>🏆 Manager</h3><p style="color:#94a3b8;">Coach : <strong>${state.managerName}</strong> • Club : <strong>${state.clubName}</strong></p></div>`;
         }
 
+        function renderDashboard() {
+            const sorted = getSortedLeague();
+            const userRank = sorted.findIndex(t => t.isUser) + 1;
+            const userTeam = state.league.find(t => t.isUser) || { pts: 0, p: 0, w: 0, d: 0, l: 0, ovr: 52 };
+            const next = getNextFixture();
+            const startersA = (state.squad || []).filter(p => p.starter && (p.team || 'A') === 'A').length;
+            const ready = startersA >= 11;
+            const rt = getRealTimeMatchStatus();
+            const clubs = (window.mpAPI && typeof window.mpAPI.getClubs === 'function') ? window.mpAPI.getClubs() : [];
+
+            return `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-bottom:16px;">
+                <div class="card" style="border-color:rgba(16,185,129,0.4);">
+                    <div style="font-size:11px;color:#94a3b8;text-transform:uppercase;font-weight:700;">Classement</div>
+                    <div style="font-size:24px;font-weight:900;color:#10b981;margin-top:4px;">${userRank || '—'}e <span style="font-size:13px;color:#cbd5e1;font-weight:600;">/ 18</span></div>
+                    <div style="font-size:12px;color:#94a3b8;margin-top:2px;">${DIVISIONS[state.divisionIdx]} • ${userTeam.pts} pts</div>
+                </div>
+                <div class="card">
+                    <div style="font-size:11px;color:#94a3b8;text-transform:uppercase;font-weight:700;">Budget du club</div>
+                    <div style="font-size:24px;font-weight:900;color:#f59e0b;margin-top:4px;">${formatMoney(state.budget)}</div>
+                    <div style="font-size:12px;color:#94a3b8;margin-top:2px;">Stade Niv. ${state.stadiumLevel}/5</div>
+                </div>
+                <div class="card">
+                    <div style="font-size:11px;color:#94a3b8;text-transform:uppercase;font-weight:700;">Effectif (Équipe A & B)</div>
+                    <div style="font-size:24px;font-weight:900;color:#60a5fa;margin-top:4px;">${state.squad.length} <span style="font-size:13px;color:#cbd5e1;font-weight:600;">/ ${MAX_SQUAD_PLAYERS}</span></div>
+                    <div style="font-size:12px;color:${ready ? '#10b981' : '#ef4444'};margin-top:2px;font-weight:700;">${ready ? `✅ Éq. A prête (${startersA}/11)` : `⚠️ Compo incomplète (${startersA}/11)`}</div>
+                </div>
+                <div class="card">
+                    <div style="font-size:11px;color:#94a3b8;text-transform:uppercase;font-weight:700;">Heure réelle</div>
+                    <div style="font-size:24px;font-weight:900;color:#f8fafc;margin-top:4px;">${rt.timeStr}</div>
+                    <div style="font-size:11px;color:#94a3b8;margin-top:2px;">${rt.slotLabel}</div>
+                </div>
+            </div>
+
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;">
+                <div class="card" style="border-color:rgba(16,185,129,0.35);">
+                    <h3 style="margin:0 0 10px 0;color:#10b981;">⚽ Prochain Match</h3>
+                    ${next ? `
+                        <div style="font-size:18px;font-weight:800;">Journée ${next.round} : ${next.match.home} vs ${next.match.away}</div>
+                        <div style="font-size:13px;color:#94a3b8;margin-top:4px;">${getMatchSlotLabel(state.round)} • Adversaire : <strong>${next.oppRank}e</strong> (${next.oppTeam.ovr} OVR)</div>
+                        <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;">
+                            <button class="btn-primary" onclick="switchTab('match')">▶ Jouer le match</button>
+                            <button class="btn-secondary" onclick="switchTab('squad')">👥 Gérer Éq. A/B</button>
+                            <button class="btn-secondary" onclick="switchTab('standings')">📊 Classement</button>
+                        </div>
+                    ` : `
+                        <div style="font-size:14px;color:#cbd5e1;">Toutes les journées de la saison sont terminées.</div>
+                        <button class="btn-primary" style="margin-top:12px;" onclick="switchTab('calendar')">📅 Voir le calendrier</button>
+                    `}
+                </div>
+
+                <div class="card" style="border-color:rgba(59,130,246,0.35);">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+                        <h3 style="margin:0;color:#60a5fa;">🌐 Vrais clubs inscrits (${clubs.length})</h3>
+                        <button class="btn-secondary" style="padding:4px 8px;font-size:11px;" onclick="switchTab('chat')">💬 Tchat</button>
+                    </div>
+                    ${clubs.length === 0
+                        ? '<p style="color:#94a3b8;font-size:13px;margin:0;">Aucun autre manager connecté pour le moment. Partagez le lien pour jouer en multijoueur !</p>'
+                        : `<div style="max-height:200px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;">
+                            ${clubs.slice(0, 8).map(c => `<div style="padding:8px 10px;border-radius:8px;background:#0b0f19;border:1px solid #1e293b;display:flex;justify-content:space-between;align-items:center;font-size:13px;">
+                                <div><strong>${c.clubName || 'Club'}</strong> <span style="font-size:11px;color:#94a3b8;">(${c.managerName || 'Coach'})</span></div>
+                                <span style="font-size:11px;color:#10b981;font-weight:700;">${DIVISIONS[c.divisionIdx] || 'R3'} • ${c.pts || 0} pts</span>
+                            </div>`).join('')}
+                        </div>`}
+                </div>
+            </div>`;
+        }
+
+        function updateHeader() {
+            if (!state) return;
+            const divName = DIVISIONS[state.divisionIdx] || 'Régional 3';
+            const clubEl = document.getElementById('top-club-name');
+            const badgeEl = document.getElementById('top-season-badge');
+            const budgetEl = document.getElementById('top-budget');
+            const sideDivEl = document.getElementById('side-div-label');
+            const nextBtn = document.getElementById('top-next-btn');
+
+            if (clubEl) clubEl.textContent = state.clubName || 'FC Melle';
+            if (badgeEl) badgeEl.textContent = `${divName} • Saison ${state.season || 1}`;
+            if (budgetEl) budgetEl.textContent = formatMoney(state.budget || 0);
+            if (sideDivEl) sideDivEl.textContent = `${divName} • S${state.season || 1}`;
+            if (nextBtn) {
+                const next = getNextFixture();
+                nextBtn.textContent = next ? `📅 Prochain : ${next.oppName} (J${next.round})` : '📅 Saison terminée';
+            }
+        }
+
         function renderView() {
             const view = document.getElementById('main-view');
             if (!view || !state) return;
@@ -1779,6 +1888,7 @@
                 case 'manager': html = renderManager(); break;
                 case 'awards': html = renderAwards(); break;
                 case 'worldcup': html = renderWorldCup(); break;
+                case 'journal': html = renderJournal(); break;
                 case 'chat': html = renderChat(); break;
                 case 'admin': html = renderAdmin(); break;
                 default: html = renderDashboard();
