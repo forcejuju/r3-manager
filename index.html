@@ -418,7 +418,7 @@
             mpClubs = list;
             mpClubs.sort((a, b) => ((b.divisionIdx || 0) - (a.divisionIdx || 0)) || ((b.pts || 0) - (a.pts || 0)));
             if (window.updateFooterStats) window.updateFooterStats();
-            if (window.currentTab === 'dashboard' || window.currentTab === 'manager' || window.currentTab === 'admin') {
+            if (window.currentTab === 'dashboard' || window.currentTab === 'standings' || window.currentTab === 'manager' || window.currentTab === 'admin') {
                 if (window.renderView) window.renderView();
             }
         }
@@ -488,11 +488,11 @@
             }
         }
 
-        async function syncClubToMultiplayer() {
+       async function syncClubToMultiplayer() {
             if (!mpDb || !mpUser || !window.state) return;
             try {
                 const s = window.state;
-                const userTeam = s.league.find(t => t.isUser) || { pts: 0, ovr: 52 };
+                const userTeam = s.league.find(t => t.isUser) || { pts: 0, p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, ovr: 52 };
                 const startersA = (s.squad || []).filter(p => p.starter && (p.team || 'A') === 'A').length;
                 await setDoc(doc(mpDb, 'artifacts', appId, 'users', mpUser.uid, 'saves', 'main'), {
                     stateJson: JSON.stringify(s),
@@ -505,6 +505,12 @@
                     divisionIdx: s.divisionIdx,
                     season: s.season,
                     pts: userTeam.pts || 0,
+                    p: userTeam.p || 0,
+                    w: userTeam.w || 0,
+                    d: userTeam.d || 0,
+                    l: userTeam.l || 0,
+                    gf: userTeam.gf || 0,
+                    ga: userTeam.ga || 0,
                     ovr: userTeam.ovr || 52,
                     budget: s.budget || 0,
                     startersCount: startersA,
@@ -513,27 +519,6 @@
                 });
             } catch (e) {
                 console.error('syncClubToMultiplayer error:', e);
-            }
-        }
-
-        async function distributeAidToAllClubs(amount) {
-            if (!mpDb || !mpUser) return false;
-            try {
-                const targets = mpClubs || [];
-                for (const c of targets) {
-                    if (!c.id) continue;
-                    const newBudget = (c.budget || 0) + amount;
-                    await setDoc(doc(mpDb, 'artifacts', appId, 'public', 'data', 'clubs', c.id), {
-                        ...c,
-                        budget: newBudget,
-                        lastAid: amount,
-                        updatedAt: Date.now()
-                    });
-                }
-                return true;
-            } catch (e) {
-                console.error('distributeAidToAllClubs error:', e);
-                return false;
             }
         }
 
@@ -904,8 +889,32 @@
             }
         }
 
-        function getSortedLeague() {
-            return [...state.league].sort((a, b) =>
+       function getSortedLeague() {
+            const combined = [...state.league];
+            const myId = (window.mpAPI && typeof window.mpAPI.getUserId === 'function') ? window.mpAPI.getUserId() : null;
+            const mpList = (window.mpAPI && typeof window.mpAPI.getClubs === 'function') ? window.mpAPI.getClubs() : [];
+            mpList.forEach(c => {
+                if (!c || c.userId === myId) return;
+                if ((c.divisionIdx || 0) !== (state.divisionIdx || 0)) return;
+                const entry = {
+                    name: c.clubName || 'Club',
+                    isUser: false,
+                    isRealPlayer: true,
+                    managerName: c.managerName || 'Coach',
+                    pts: c.pts || 0,
+                    p: c.p || 0,
+                    w: c.w || 0,
+                    d: c.d || 0,
+                    l: c.l || 0,
+                    gf: c.gf || 0,
+                    ga: c.ga || 0,
+                    ovr: c.ovr || 52
+                };
+                const existingIdx = combined.findIndex(t => !t.isUser && t.name === entry.name);
+                if (existingIdx >= 0) combined[existingIdx] = entry;
+                else combined.push(entry);
+            });
+            return combined.sort((a, b) =>
                 (b.pts - a.pts) ||
                 ((b.gf - b.ga) - (a.gf - a.ga)) ||
                 (b.gf - a.gf) ||
