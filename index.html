@@ -908,11 +908,11 @@ function createCleanState(clubName, managerName) {
             state = createCleanState(cName, mName);
             state.managerName = mName;
             incrementIpAccountCount();
-            if (typeof saveGame === 'function') saveGame();
-            syncOtherLocalAccountsIntoLeague();
-            closeNewPlayerScreen();
-            renderView();
-            showToast(`Bienvenue en Régional 3, ${mName} !`, 'success');
+           if (typeof saveGame === 'function') saveGame();
+            if (typeof syncOtherLocalAccountsIntoLeague === 'function') syncOtherLocalAccountsIntoLeague();
+            if (typeof closeNewPlayerScreen === 'function') closeNewPlayerScreen();
+            if (typeof renderView === 'function') renderView();
+            if (typeof showToast === 'function') showToast(`Bienvenue en Régional 3, ${mName} !`, 'success');
         }
         window.addEventListener('DOMContentLoaded', () => {
             setTimeout(() => {
