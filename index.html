@@ -2187,7 +2187,7 @@ function checkRealManagersForfeit(roundIndex) {
         function renderView() {
             const view = document.getElementById('main-view');
             if (!view || !state) return;
-            updateHeader();
+            if (typeof updateHeader === 'function') updateHeader();
             let html = '';
             switch (currentTab) {
                 case 'dashboard': html = renderDashboard(); break;
