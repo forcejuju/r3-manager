@@ -899,7 +899,10 @@ function createCleanState(clubName, managerName) {
             if (used >= MAX_ACCOUNTS_PER_IP) {
                 showToast(`Limite atteinte : maximum ${MAX_ACCOUNTS_PER_IP} comptes autorisés par IP.`, 'error');
                 return;
-            }
+        
+        }  
+            
+            
             const mName = (document.getElementById('np-manager-name').value || 'Coach R3').trim();
             const cName = (document.getElementById('np-club-name').value || 'FC Melle').trim();
             state = createCleanState(cName, mName);
@@ -911,6 +914,13 @@ function createCleanState(clubName, managerName) {
             renderView();
             showToast(`Bienvenue en Régional 3, ${mName} !`, 'success');
         }
+        window.addEventListener('DOMContentLoaded', () => {
+            setTimeout(() => {
+                if (typeof syncOtherLocalAccountsIntoLeague === 'function') {
+                    syncOtherLocalAccountsIntoLeague();
+                }
+            }, 300);
+        });
         function getActiveSlot() {
             const s = parseInt(localStorage.getItem(ACTIVE_SLOT_KEY) || '1', 10);
             return (s === 2) ? 2 : 1;
