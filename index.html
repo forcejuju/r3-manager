@@ -792,6 +792,11 @@
             state = createCleanState(cName, mName);
             state.managerName = mName;
             incrementIpAccountCount();
+            saveGame();
+            closeNewPlayerScreen();
+            renderView();
+            showToast(`Bienvenue en Régional 3, ${mName} !`, 'success');
+        }
         function getActiveSlot() {
             const s = parseInt(localStorage.getItem(ACTIVE_SLOT_KEY) || '1', 10);
             return (s === 2) ? 2 : 1;
