@@ -2348,7 +2348,10 @@ if (typeof integrateRealManagersIntoLeague === 'function') window.integrateRealM
             } catch (err) {
                 console.warn('updateUOFooterStats ignoré:', err);
             }
-        } 
+        } // Alias de sécurité pour l'appel ligne 2323 et 2324
+        function updateFooterStats() {
+            updateUOFooterStats();
+        }
     </script>
 </body>
 </html>
