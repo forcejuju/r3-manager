@@ -841,6 +841,57 @@ function createCleanState(clubName, managerName) {
                 worldCupHistory: [],
                 managerMonthAwards: []
             };
+        }function syncOtherLocalAccountsIntoLeague() {
+            if (!state || !Array.isArray(state.league)) return;
+            let changed = false;
+
+            [1, 2].forEach(slot => {
+                try {
+                    const key = getSlotStorageKey(slot);
+                    const raw = localStorage.getItem(key);
+                    if (!raw) return;
+                    const other = JSON.parse(raw);
+                    if (!other || !other.clubName || other.clubName === state.clubName) return;
+                    if ((other.divisionIdx || 0) !== (state.divisionIdx || 0)) return;
+
+                    const existing = state.league.find(t => t.name === other.clubName);
+                    if (existing) {
+                        existing.isRealPlayer = true;
+                        existing.managerName = other.managerName || 'Coach';
+                        return;
+                    }
+
+                    const aiTarget = state.league.find(t => !t.isUser && !t.isRealPlayer);
+                    if (!aiTarget) return;
+
+                    const oldAiName = aiTarget.name;
+                    const newName = other.clubName;
+
+                    aiTarget.name = newName;
+                    aiTarget.isRealPlayer = true;
+                    aiTarget.managerName = other.managerName || 'Coach';
+                    aiTarget.ovr = 62;
+
+                    state.fixtures.forEach(round => round.forEach(m => {
+                        if (m.home === oldAiName) m.home = newName;
+                        if (m.away === oldAiName) m.away = newName;
+                    }));
+
+                    addJournalEntry('Mercato Ligue', `👥 Compte réel intégré : ${newName} (${aiTarget.managerName}) remplace l'IA ${oldAiName} !`);
+                    changed = true;
+                } catch (err) {
+                    console.warn('Erreur lecture slot ' + slot, err);
+                }
+            });
+
+            if (window.integrateRealManagersIntoLeague && Array.isArray(mpClubs) && mpClubs.length > 0) {
+                window.integrateRealManagersIntoLeague(mpClubs);
+            }
+
+            if (changed) {
+                saveGame();
+                if (typeof renderView === 'function') renderView();
+            }
         }
         function confirmNewPlayerStart(e) {
             e.preventDefault();
@@ -855,6 +906,7 @@ function createCleanState(clubName, managerName) {
             state.managerName = mName;
             incrementIpAccountCount();
             saveGame();
+            syncOtherLocalAccountsIntoLeague();
             closeNewPlayerScreen();
             renderView();
             showToast(`Bienvenue en Régional 3, ${mName} !`, 'success');
