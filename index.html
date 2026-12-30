@@ -990,6 +990,21 @@ function createCleanState(clubName, managerName) {
                 }
             });
         }
+        function openAccountSwitcher() {
+            const ov = document.getElementById('account-switcher-overlay') || document.getElementById('new-player-overlay');
+            if (ov) {
+                ov.style.display = 'flex';
+            } else {
+                const currentSlot = typeof getActiveSlot === 'function' ? getActiveSlot() : 1;
+                const nextSlot = currentSlot === 1 ? 2 : 1;
+                if (typeof ACTIVE_SLOT_KEY !== 'undefined') {
+                    localStorage.setItem(ACTIVE_SLOT_KEY, String(nextSlot));
+                    location.reload();
+                } else {
+                    alert('Changement de compte indisponible : overlay introuvable.');
+                }
+            }
+        }
         function getActiveSlot() {
             const s = parseInt(localStorage.getItem(ACTIVE_SLOT_KEY) || '1', 10);
             return (s === 2) ? 2 : 1;
@@ -1000,6 +1015,7 @@ function createCleanState(clubName, managerName) {
             state.league.forEach(t => {
                 t.pts = 0; t.w = 0; t.d = 0; t.l = 0; t.gf = 0; t.ga = 0;
             });
+          
 
             state.fixtures.forEach(round => {
                 round.forEach(m => {
