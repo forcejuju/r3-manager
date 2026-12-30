@@ -437,7 +437,7 @@
                 if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
                     await signInWithCustomToken(mpAuth, __initial_auth_token);
                 } else {
-                    await signInAnonymously(mpAuth);
+                   // await signInAnonymously(mpAuth);
                 }
                 mpUser = mpAuth.currentUser;
                 if (!mpUser) return;
