@@ -2297,11 +2297,12 @@ function checkRealManagersForfeit(roundIndex) {
 
         
        if (typeof switchTab === 'function') switchTab('dashboard');
-        window.renderView = renderView;
-        window.updateFooterStats = updateFooterStats;
-        window.showToast = showToast;
-        window.currentTab = currentTab;
-        window.integrateRealManagersIntoLeague = integrateRealManagersIntoLeague
+        
+        if (typeof renderView === 'function') window.renderView = renderView;
+if (typeof updateFooterStats === 'function') window.updateFooterStats = updateFooterStats;
+if (typeof showToast === 'function') window.showToast = showToast;
+if (typeof currentTab !== 'undefined') window.currentTab = currentTab;
+if (typeof integrateRealManagersIntoLeague === 'function') window.integrateRealManagersIntoLeague = integrateRealManagersIntoLeague;
 
         window.addEventListener('DOMContentLoaded', () => {
             try {
