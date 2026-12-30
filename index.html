@@ -974,8 +974,8 @@ function createCleanState(clubName, managerName) {
             saveGame();
             if (typeof renderView === 'function') renderView();
         }
-} 
-        function checkRealManagersForfeit(roundIndex) {
+function checkRealManagersForfeit(roundIndex) {
+        
             if (!state || !Array.isArray(state.fixtures) || !state.fixtures[roundIndex]) return;
             const round = state.fixtures[roundIndex];
             round.forEach(m => {
