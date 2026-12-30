@@ -2296,7 +2296,7 @@ function checkRealManagersForfeit(roundIndex) {
         }
 
         
-        window.switchTab = switchTab;
+       if (typeof switchTab === 'function') switchTab('dashboard');
         window.renderView = renderView;
         window.updateFooterStats = updateFooterStats;
         window.showToast = showToast;
