@@ -2323,10 +2323,11 @@ if (typeof integrateRealManagersIntoLeague === 'function') window.integrateRealM
             setInterval(() => {
                 if (currentTab === 'transfers' && state) renderView();
             }, 1000);
-        });function switchTab(tab) {
+      });
+window.switchTab = function(tab) {
     currentTab = tab;
     if (typeof renderView === 'function') renderView();
-}
+};
    window.addEventListener('DOMContentLoaded', () => {
     try {
         if (typeof loadGame === 'function') loadGame();
