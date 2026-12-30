@@ -895,19 +895,23 @@ function createCleanState(clubName, managerName) {
         }
         function confirmNewPlayerStart(e) {
             e.preventDefault();
-            
-            
+            const used = getIpAccountCount();
+            if (used >= MAX_ACCOUNTS_PER_IP) {
+                showToast(`Limite atteinte : maximum ${MAX_ACCOUNTS_PER_IP} comptes autorisés par IP.`, 'error');
+                return;
+        
+        }  
             
             
             const mName = (document.getElementById('np-manager-name').value || 'Coach R3').trim();
             const cName = (document.getElementById('np-club-name').value || 'FC Melle').trim();
             state = createCleanState(cName, mName);
             state.managerName = mName;
-            
+            incrementIpAccountCount();
            if (typeof saveGame === 'function') saveGame();
             if (typeof syncOtherLocalAccountsIntoLeague === 'function') syncOtherLocalAccountsIntoLeague();
             if (typeof closeNewPlayerScreen === 'function') closeNewPlayerScreen();
-            if (typeof incrementIpAccountCount === 'function') incrementIpAccountCount();
+            if (typeof renderView === 'function') renderView();
             if (typeof showToast === 'function') showToast(`Bienvenue en Régional 3, ${mName} !`, 'success');
         }
         window.addEventListener('DOMContentLoaded', () => {
@@ -2186,29 +2190,29 @@ function checkRealManagersForfeit(roundIndex) {
             if (typeof updateHeader === 'function') updateHeader();
             let html = '';
             switch (currentTab) {
-    case 'dashboard': html = typeof renderDashboard === 'function' ? renderDashboard() : '<h2>Tableau de bord chargé !</h2>'; break;
-    case 'squad': html = typeof renderSquad === 'function' ? renderSquad() : '<h2>Effectif bientôt disponible !</h2>'; break;
-    case 'xp': html = typeof renderXP === 'function' ? renderXP() : '<h2>XP bientôt disponible !</h2>'; break;
-    case 'calendar': html = typeof renderCalendar === 'function' ? renderCalendar() : '<h2>Calendrier bientôt disponible !</h2>'; break;
-    case 'standings': html = typeof renderStandings === 'function' ? renderStandings() : '<h2>Classement bientôt disponible !</h2>'; break;
-    case 'match': html = typeof renderMatch === 'function' ? renderMatch() : '<h2>Match bientôt disponible !</h2>'; break;
-    case 'cups': html = typeof renderCups === 'function' ? renderCups() : '<h2>Coupes bientôt disponibles !</h2>'; break;
-    case 'academy': html = typeof renderAcademy === 'function' ? renderAcademy() : '<h2>Centre de formation</h2>'; break;
-    case 'multiplex': html = typeof renderMultiplex === 'function' ? renderMultiplex() : '<h2>Multiplex bientôt disponible !</h2>'; break;
-    case 'events': html = typeof renderEvents === 'function' ? renderEvents() : '<h2>Événements bientôt disponibles !</h2>'; break;
-    case 'transfers': html = typeof renderTransfers === 'function' ? renderTransfers() : '<h2>Transferts bientôt disponibles !</h2>'; break;
-    case 'mercatolive': html = typeof renderMercatoLive === 'function' ? renderMercatoLive() : '<h2>Mercato Live bientôt disponible !</h2>'; break;
-    case 'medical': html = typeof renderMedical === 'function' ? renderMedical() : '<h2>Infirmerie bientôt disponible !</h2>'; break;
-    case 'infra': html = typeof renderInfra === 'function' ? renderInfra() : '<h2>Infrastructures bientôt disponibles !</h2>'; break;
-    case 'scouting': html = typeof renderScouting === 'function' ? renderScouting() : '<h2>Recrutement bientôt disponible !</h2>'; break;
-    case 'manager': html = typeof renderManager === 'function' ? renderManager() : '<h2>Manager bientôt disponible !</h2>'; break;
-    case 'awards': html = typeof renderAwards === 'function' ? renderAwards() : '<h2>Trophées bientôt disponibles !</h2>'; break;
-    case 'worldcup': html = typeof renderWorldCup === 'function' ? renderWorldCup() : '<h2>Coupe du Monde bientôt disponible !</h2>'; break;
-    case 'journal': html = typeof renderJournal === 'function' ? renderJournal() : '<h2>Journal bientôt disponible !</h2>'; break;
-    case 'chat': html = typeof renderChat === 'function' ? renderChat() : '<h2>Chat bientôt disponible !</h2>'; break;
-    case 'admin': html = typeof renderAdmin === 'function' ? renderAdmin() : '<h2>Admin bientôt disponible !</h2>'; break;
-    default: html = typeof renderDashboard === 'function' ? renderDashboard() : '<h2>Tableau de bord chargé !</h2>';
-}
+               case 'dashboard': html = typeof renderDashboard === 'function' ? renderDashboard() : '<h2>Tableau de bord chargé !</h2>'; break;
+                case 'squad': html = renderSquad(); break;
+                case 'xp': html = renderXP(); break;
+                case 'calendar': html = renderCalendar(); break;
+                case 'standings': html = renderStandings(); break;
+                case 'match': html = renderMatch(); break;
+                case 'cups': html = renderCups(); break;
+                case 'academy': html = renderAcademy(); break;
+                case 'multiplex': html = renderMultiplex(); break;
+                case 'events': html = renderEvents(); break;
+                case 'transfers': html = renderTransfers(); break;
+                case 'mercatolive': html = renderMercatoLive(); break;
+                case 'medical': html = renderMedical(); break;
+                case 'infra': html = renderInfra(); break;
+                case 'scouting': html = renderScouting(); break;
+                case 'manager': html = renderManager(); break;
+                case 'awards': html = renderAwards(); break;
+                case 'worldcup': html = renderWorldCup(); break;
+                case 'journal': html = renderJournal(); break;
+                case 'chat': html = renderChat(); break;
+                case 'admin': html = renderAdmin(); break;
+                default: html = renderDashboard();
+            }
             view.innerHTML = html;
         }
 
@@ -2302,7 +2306,7 @@ if (typeof integrateRealManagersIntoLeague === 'function') window.integrateRealM
 
         window.addEventListener('DOMContentLoaded', () => {
             try {
-                const hasExistingSave = typeof loadGame === 'function' ? loadGame() : false;
+                const hasExistingSave = loadGame();
                 if (!hasExistingSave) {
                     state = createCleanState('FC Melle', 'Coach R3');
                     renderView();
@@ -2316,18 +2320,12 @@ if (typeof integrateRealManagersIntoLeague === 'function') window.integrateRealM
                 renderView();
                 openNewPlayerScreen(false);
             }
-            if (typeof updateFooterStats === 'function') {
-       updateFooterStats();
-       setInterval(updateFooterStats, 15000);
-   }
+            updateFooterStats();
+            setInterval(updateFooterStats, 15000);
             setInterval(() => {
                 if (currentTab === 'transfers' && state) renderView();
             }, 1000);
-      });
-window.switchTab = function(tab) {
-    currentTab = tab;
-    if (typeof renderView === 'function') renderView();
-};
+        });
    window.addEventListener('DOMContentLoaded', () => {
     try {
         if (typeof loadGame === 'function') loadGame();
