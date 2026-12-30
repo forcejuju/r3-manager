@@ -2306,7 +2306,7 @@ if (typeof integrateRealManagersIntoLeague === 'function') window.integrateRealM
 
         window.addEventListener('DOMContentLoaded', () => {
             try {
-                const hasExistingSave = loadGame();
+                const hasExistingSave = typeof loadGame === 'function' ? loadGame() : false;
                 if (!hasExistingSave) {
                     state = createCleanState('FC Melle', 'Coach R3');
                     renderView();
