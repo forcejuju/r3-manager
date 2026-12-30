@@ -417,7 +417,11 @@
         function sortAndRefreshMpClubs(list) {
             mpClubs = list;
             mpClubs.sort((a, b) => ((b.divisionIdx || 0) - (a.divisionIdx || 0)) || ((b.pts || 0) - (a.pts || 0)));
+            if (window.integrateRealManagersIntoLeague) {
+                window.integrateRealManagersIntoLeague(mpClubs);
+            }
             if (window.updateFooterStats) window.updateFooterStats();
+    
             if (window.currentTab === 'dashboard' || window.currentTab === 'manager' || window.currentTab === 'admin') {
                 if (window.renderView) window.renderView();
             }
@@ -944,6 +948,52 @@
             const time = now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
             state.clubJournal.unshift({ time, club: club || state.clubName, text });
             state.clubJournal = state.clubJournal.slice(0, 60);
+        }
+        function integrateRealManagersIntoLeague(mpClubsList) {
+            if (!state || !Array.isArray(state.league) || !Array.isArray(mpClubsList)) return;
+            const myUid = window.mpAPI ? window.mpAPI.getUserId() : null;
+            let changed = false;
+
+            mpClubsList.forEach(realClub => {
+                if (!realClub || !realClub.clubName) return;
+                if (realClub.userId === myUid || realClub.clubName === state.clubName) return;
+                if ((realClub.divisionIdx || 0) !== (state.divisionIdx || 0)) return;
+
+                const existing = state.league.find(t => t.mpUserId === realClub.userId || t.name === realClub.clubName);
+                if (existing) {
+                    existing.name = realClub.clubName;
+                    existing.managerName = realClub.managerName || 'Coach';
+                    existing.ovr = realClub.ovr || existing.ovr;
+                    existing.isRealPlayer = true;
+                    existing.mpUserId = realClub.userId;
+                    return;
+                }
+
+                const aiTarget = state.league.find(t => !t.isUser && !t.isRealPlayer);
+                if (!aiTarget) return;
+
+                const oldAiName = aiTarget.name;
+                const newName = realClub.clubName;
+
+                aiTarget.name = newName;
+                aiTarget.isRealPlayer = true;
+                aiTarget.mpUserId = realClub.userId;
+                aiTarget.managerName = realClub.managerName || 'Coach';
+                aiTarget.ovr = realClub.ovr || aiTarget.ovr;
+
+                state.fixtures.forEach(round => round.forEach(m => {
+                    if (m.home === oldAiName) m.home = newName;
+                    if (m.away === oldAiName) m.away = newName;
+                }));
+
+                addJournalEntry('Mercato Ligue', `🌐 Nouveau manager ! ${newName} (${aiTarget.managerName}) remplace le club IA ${oldAiName} !`);
+                if (window.showToast) {
+                    showToast(`🌐 ${newName} (${aiTarget.managerName}) a remplacé l'IA ${oldAiName} !`, 'success');
+                }
+                changed = true;
+            });
+
+            if (changed) saveGame();
         }
 
         function isLineupReady(squadList) {
@@ -1665,6 +1715,7 @@
             currentTab = tab;
             window.currentTab = tab;
             document.querySelectorAll('.nav-btn').forEach(btn => {
+              
                 btn.classList.toggle('active', btn.dataset.tab === tab);
             });
             renderView();
@@ -2006,6 +2057,7 @@
         window.updateFooterStats = updateFooterStats;
         window.showToast = showToast;
         window.currentTab = currentTab;
+        window.integrateRealManagersIntoLeague = integrateRealManagersIntoLeague
 
         window.addEventListener('DOMContentLoaded', () => {
             try {
