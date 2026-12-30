@@ -894,7 +894,7 @@ function createCleanState(clubName, managerName) {
             }
         }
         function confirmNewPlayerStart(e) {
-            e.preventDefault();
+           if (e && e.preventDefault) e.preventDefault();
             const used = getIpAccountCount();
             if (used >= MAX_ACCOUNTS_PER_IP) {
                 showToast(`Limite atteinte : maximum ${MAX_ACCOUNTS_PER_IP} comptes autorisés par IP.`, 'error');
