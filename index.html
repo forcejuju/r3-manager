@@ -2192,7 +2192,7 @@ function checkRealManagersForfeit(roundIndex) {
                 case 'calendar': html = renderCalendar(); break;
                 case 'standings': html = renderStandings(); break;
                 case 'match': html = renderMatch(); break;
-                case 'cups': html = renderCups(); break;
+               ccase 'cups': html = typeof renderCups === 'function' ? renderCups() : '<h2>Coupes bientôt disponibles !</h2>'; break;
                 case 'academy': html = renderAcademy(); break;
                 case 'multiplex': html = renderMultiplex(); break;
                 case 'events': html = renderEvents(); break;
