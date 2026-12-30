@@ -974,7 +974,7 @@ function createCleanState(clubName, managerName) {
             saveGame();
             if (typeof renderView === 'function') renderView();
         }
-
+} 
         function checkRealManagersForfeit(roundIndex) {
             if (!state || !Array.isArray(state.fixtures) || !state.fixtures[roundIndex]) return;
             const round = state.fixtures[roundIndex];
@@ -994,7 +994,46 @@ function createCleanState(clubName, managerName) {
             const s = parseInt(localStorage.getItem(ACTIVE_SLOT_KEY) || '1', 10);
             return (s === 2) ? 2 : 1;
         }
+        function recalculateLeagueStandings() {
+            if (!state || !Array.isArray(state.league) || !Array.isArray(state.fixtures)) return;
 
+            state.league.forEach(t => {
+                t.pts = 0; t.w = 0; t.d = 0; t.l = 0; t.gf = 0; t.ga = 0;
+            });
+
+            state.fixtures.forEach(round => {
+                round.forEach(m => {
+                    if (!m.played) return;
+                    const home = state.league.find(t => t.name === m.home);
+                    const away = state.league.find(t => t.name === m.away);
+                    if (!home || !away) return;
+
+                    const hg = Number(m.hg) || 0;
+                    const ag = Number(m.ag) || 0;
+
+                    home.gf += hg; home.ga += ag;
+                    away.gf += ag; away.ga += hg;
+
+                    if (hg > ag) {
+                        home.w += 1; home.pts += 3; away.l += 1;
+                    } else if (hg < ag) {
+                        away.w += 1; away.pts += 3; home.l += 1;
+                    } else {
+                        home.d += 1; away.d += 1; home.pts += 1; away.pts += 1;
+                    }
+                });
+            });
+
+            state.league.sort((a, b) => {
+                if (b.pts !== a.pts) return b.pts - a.pts;
+                const diffA = (a.gf || 0) - (a.ga || 0);
+                const diffB = (b.gf || 0) - (b.ga || 0);
+                if (diffB !== diffA) return diffB - diffA;
+                return (b.gf || 0) - (a.gf || 0);
+            });
+
+            saveGame();
+            if (typeof renderView === 'function') renderView();
         function getSlotStorageKey(slot) {
             return slot === 1 ? STORAGE_KEY : `${STORAGE_KEY}_slot_2`;
         }
