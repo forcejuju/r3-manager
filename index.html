@@ -783,7 +783,65 @@
             const ov = document.getElementById('new-player-overlay');
             if (ov) ov.style.display = 'none';
         }
-
+function createCleanState(clubName, managerName) {
+            const cName = (clubName || 'FC Melle').trim();
+            const mName = (managerName || 'Coach R3').trim();
+            const aiClubs = [
+                'AS Niort', 'US Thouars', 'SO Châtellerault', 'RC Parthenay',
+                'FC Bressuire', 'ES La Rochelle', 'SC Surgères', 'US Marennes',
+                'CA Saintes', 'FC Royan', 'AS Angoulême', 'CS Cognac',
+                'JS Poitiers', 'US Chauvigny', 'FC Montmorillon', 'AS Loudun',
+                'ES Buxerolles'
+            ];
+            const league = [
+                { name: cName, isUser: true, isRealPlayer: false, managerName: mName, pts: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, ovr: 62 },
+                ...aiClubs.map(name => ({
+                    name,
+                    isUser: false,
+                    isRealPlayer: false,
+                    managerName: 'IA',
+                    pts: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0,
+                    ovr: 58 + Math.floor(Math.random() * 8)
+                }))
+            ];
+            const names = league.map(t => t.name);
+            const fixtures = [];
+            for (let r = 0; r < 34; r++) {
+                const round = [];
+                for (let i = 0; i < names.length / 2; i++) {
+                    const home = names[(r + i) % names.length];
+                    const away = names[(r + names.length - 1 - i) % names.length];
+                    round.push({ home, away, played: false, hg: 0, ag: 0 });
+                }
+                fixtures.push(round);
+            }
+            const basePositions = ['GB', 'GB', 'DEF', 'DEF', 'DEF', 'DEF', 'DEF', 'MIL', 'MIL', 'MIL', 'MIL', 'MIL', 'ATT', 'ATT', 'ATT', 'ATT'];
+            const squad = basePositions.map((pos, idx) => ({
+                id: 'p_' + idx,
+                name: `Joueur ${idx + 1}`,
+                pos,
+                age: 19 + (idx % 12),
+                ovr: 58 + (idx % 8),
+                starter: idx < 11,
+                team: 'A',
+                natFlag: '🇫🇷'
+            }));
+            return {
+                clubName: cName,
+                managerName: mName,
+                divisionIdx: 0,
+                season: 1,
+                round: 0,
+                budget: 50000,
+                stadiumLevel: 1,
+                league,
+                fixtures,
+                squad,
+                clubJournal: [],
+                worldCupHistory: [],
+                managerMonthAwards: []
+            };
+        }
         function confirmNewPlayerStart(e) {
             e.preventDefault();
             const used = getIpAccountCount();
