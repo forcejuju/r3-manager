@@ -2320,8 +2320,10 @@ if (typeof integrateRealManagersIntoLeague === 'function') window.integrateRealM
                 renderView();
                 openNewPlayerScreen(false);
             }
-            updateFooterStats();
-            setInterval(updateFooterStats, 15000);
+            if (typeof updateFooterStats === 'function') {
+       updateFooterStats();
+       setInterval(updateFooterStats, 15000);
+   }
             setInterval(() => {
                 if (currentTab === 'transfers' && state) renderView();
             }, 1000);
