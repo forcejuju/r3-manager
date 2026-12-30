@@ -945,6 +945,50 @@ function createCleanState(clubName, managerName) {
                 }
             }
             return lineup;
+        } 
+        function declareManagerForfeit(match, forfeitingTeamName, winnerTeamName) {
+            if (!match || match.played || !state || !Array.isArray(state.league)) return;
+
+            const isHomeForfeit = (match.home === forfeitingTeamName);
+            match.hg = isHomeForfeit ? 0 : 3;
+            match.ag = isHomeForfeit ? 3 : 0;
+            match.played = true;
+            match.isForfeit = true;
+
+            const loser = state.league.find(t => t.name === forfeitingTeamName);
+            const winner = state.league.find(t => t.name === winnerTeamName);
+
+            if (loser) {
+                loser.l = (loser.l || 0) + 1;
+                loser.ga = (loser.ga || 0) + 3;
+            }
+            if (winner) {
+                winner.w = (winner.w || 0) + 1;
+                winner.pts = (winner.pts || 0) + 3;
+                winner.gf = (winner.gf || 0) + 3;
+            }
+
+            if (typeof addJournalEntry === 'function') {
+                addJournalEntry('Forfait Ligue', `⛔ ${forfeitingTeamName} déclaré forfait (0-3) face à ${winnerTeamName} (match non lancé) !`);
+            }
+            saveGame();
+            if (typeof renderView === 'function') renderView();
+        }
+
+        function checkRealManagersForfeit(roundIndex) {
+            if (!state || !Array.isArray(state.fixtures) || !state.fixtures[roundIndex]) return;
+            const round = state.fixtures[roundIndex];
+            round.forEach(m => {
+                if (m.played) return;
+                const homeTeam = state.league.find(t => t.name === m.home);
+                const awayTeam = state.league.find(t => t.name === m.away);
+
+                if (homeTeam && homeTeam.isRealPlayer && !homeTeam.isUser && m.homeForfeit) {
+                    declareManagerForfeit(m, m.home, m.away);
+                } else if (awayTeam && awayTeam.isRealPlayer && !awayTeam.isUser && m.awayForfeit) {
+                    declareManagerForfeit(m, m.away, m.home);
+                }
+            });
         }
         function getActiveSlot() {
             const s = parseInt(localStorage.getItem(ACTIVE_SLOT_KEY) || '1', 10);
