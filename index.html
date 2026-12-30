@@ -2325,7 +2325,17 @@ function createCleanState(clubName, managerName) {
                 if (currentTab === 'transfers' && state) renderView();
             }, 1000);
         });
-   
+   window.addEventListener('DOMContentLoaded', () => {
+    try {
+        if (typeof loadGame === 'function') loadGame();
+        if (!state && typeof createCleanState === 'function') {
+            state = createCleanState('FC Melle', 'Coach R3');
+        }
+        if (typeof renderView === 'function') renderView();
+    } catch (e) {
+        console.error('Erreur démarrage:', e);
+    }
+});
             </script>
 </body>
 </html>
