@@ -2320,7 +2320,7 @@ if (typeof integrateRealManagersIntoLeague === 'function') window.integrateRealM
                 renderView();
                 openNewPlayerScreen(false);
             }
-            updateFooterStats();
+            function updateFooterStats() { updateUOFooterStats(); }
             setInterval(updateFooterStats, 15000);
             setInterval(() => {
                 if (currentTab === 'transfers' && state) renderView();
@@ -2337,7 +2337,18 @@ if (typeof integrateRealManagersIntoLeague === 'function') window.integrateRealM
         console.error('Erreur démarrage:', e);
     }
 });
-           
+          // Fonction de sécurité pour éviter le plantage "updateUOFooterStats is not defined"
+        function updateUOFooterStats() {
+            try {
+                if (typeof state === 'undefined' || !state) return;
+                const el = document.getElementById('footer-stats');
+                if (el && state.clubName) {
+                    el.textContent = `${state.clubName} • Saison ${state.season || 1}`;
+                }
+            } catch (err) {
+                console.warn('updateUOFooterStats ignoré:', err);
+            }
+        } 
     </script>
 </body>
 </html>
