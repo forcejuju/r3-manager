@@ -2188,7 +2188,7 @@ function checkRealManagersForfeit(roundIndex) {
             switch (currentTab) {
                case 'dashboard': html = typeof renderDashboard === 'function' ? renderDashboard() : '<h2>Tableau de bord chargé !</h2>'; break;
                 case 'squad': html = renderSquad(); break;
-                case 'xp': html = renderXP(); break;
+                case 'xp': html = typeof renderXP === 'function' ? renderXP() : '<h2>XP bientot disponible !</h2>'; break;
                 case 'calendar': html = renderCalendar(); break;
                 case 'standings': html = renderStandings(); break;
                 case 'match': html = renderMatch(); break;
