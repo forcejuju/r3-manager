@@ -1881,8 +1881,8 @@
             if (nextBtn) {
                 const next = getNextFixture();
                 nextBtn.textContent = next ? `📅 Prochain : ${next.oppName} (J${next.round})` : '📅 Saison terminée';
-            }
-        }
+            
+        }}
 
         function renderView() {
             const view = document.getElementById('main-view');
@@ -2023,7 +2023,7 @@
                 if (currentTab === 'transfers' && state) renderView();
             }, 1000);
         });
-   }
+   
             </script>
 </body>
 </html>
