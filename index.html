@@ -920,7 +920,32 @@ function createCleanState(clubName, managerName) {
                     syncOtherLocalAccountsIntoLeague();
                 }
             }, 300);
-        });
+        })
+       function setMatchLineupTeam(teamCode) {
+            if (!state) return;
+            state.activeLineupTeam = teamCode === 'B' ? 'B' : 'A';
+            saveGame();
+            if (typeof renderView === 'function') renderView();
+            if (typeof showToast === 'function') {
+                showToast(`Équipe ${state.activeLineupTeam} alignée pour éviter le forfait !`, 'success');
+            }
+        }
+
+        function getActiveLineupSquad() {
+            if (!state || !Array.isArray(state.squad)) return [];
+            const desired = state.activeLineupTeam || 'A';
+            let lineup = state.squad.filter(p => (p.team || 'A') === desired);
+            if (lineup.length < 7) {
+                const fallback = desired === 'A' ? 'B' : 'A';
+                const fbLineup = state.squad.filter(p => (p.team || 'A') === fallback);
+                if (fbLineup.length >= 7) {
+                    lineup = fbLineup;
+                } else {
+                    lineup = state.squad.slice(0, 11);
+                }
+            }
+            return lineup;
+        }
         function getActiveSlot() {
             const s = parseInt(localStorage.getItem(ACTIVE_SLOT_KEY) || '1', 10);
             return (s === 2) ? 2 : 1;
