@@ -2351,6 +2351,21 @@ if (typeof integrateRealManagersIntoLeague === 'function') window.integrateRealM
         } // Alias de sécurité pour l'appel ligne 2323 et 2324
         function updateFooterStats() {
             updateUOFooterStats();
+        }// Fonction de sécurité pour éviter "loadGame is not defined"
+        function loadGame() {
+            try {
+                const key = typeof getSlotStorageKey === 'function'
+                    ? getSlotStorageKey(typeof getActiveSlot === 'function' ? getActiveSlot() : 1)
+                    : 'r3_manager_save_1';
+                const raw = localStorage.getItem(key);
+                if (raw) {
+                    state = JSON.parse(raw);
+                    return true;
+                }
+            } catch (e) {
+                console.warn('loadGame ignoré:', e);
+            }
+            return false;
         }
     </script>
 </body>
