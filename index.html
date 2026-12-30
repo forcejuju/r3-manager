@@ -908,7 +908,7 @@ function createCleanState(clubName, managerName) {
             state = createCleanState(cName, mName);
             state.managerName = mName;
             incrementIpAccountCount();
-            saveGame();
+            if (typeof saveGame === 'function') saveGame();
             syncOtherLocalAccountsIntoLeague();
             closeNewPlayerScreen();
             renderView();
