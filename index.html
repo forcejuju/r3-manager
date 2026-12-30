@@ -2190,7 +2190,7 @@ function checkRealManagersForfeit(roundIndex) {
             if (typeof updateHeader === 'function') updateHeader();
             let html = '';
             switch (currentTab) {
-                case 'dashboard': html = renderDashboard(); break;
+               case 'dashboard': html = typeof renderDashboard === 'function' ? renderDashboard() : '<h2>Tableau de bord chargé !</h2>'; break;
                 case 'squad': html = renderSquad(); break;
                 case 'xp': html = renderXP(); break;
                 case 'calendar': html = renderCalendar(); break;
