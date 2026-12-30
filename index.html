@@ -2365,8 +2365,10 @@ if (typeof integrateRealManagersIntoLeague === 'function') window.integrateRealM
             } catch (e) {
                 console.warn('loadGame ignoré:', e);
             }
-            return false;
-        {
+           return false;
+        }
+
+        function saveGame() {
             try {
                 if (typeof state === 'undefined' || !state) return;
                 const key = typeof getSlotStorageKey === 'function'
@@ -2376,14 +2378,21 @@ if (typeof integrateRealManagersIntoLeague === 'function') window.integrateRealM
             } catch (e) {
                 console.warn('saveGame ignoré:', e);
             }
-        }function switchTab(tab) {
+        }
+
+        function switchTab(tab) {
             try {
-                if (typeof tab === 'string') window.currentTab = tab;
-                if (typeof renderView === 'function') renderView();
+                if (typeof tab === 'string') {
+                    window.currentTab = tab;
+                }
+                if (typeof renderView === 'function') {
+                    renderView();
+                }
             } catch (e) {
                 console.warn('switchTab ignoré:', e);
             }
         }
     </script>
+    
 </body>
 </html>
