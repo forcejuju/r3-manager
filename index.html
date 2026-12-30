@@ -893,22 +893,14 @@ function createCleanState(clubName, managerName) {
                 if (typeof renderView === 'function') renderView();
             }
         }
-        function confirmNewPlayerStart(e) {
-           if (e && e.preventDefault) e.preventDefault();
-            const used = getIpAccountCount();
-            if (used >= MAX_ACCOUNTS_PER_IP) {
-                showToast(`Limite atteinte : maximum ${MAX_ACCOUNTS_PER_IP} comptes autorisés par IP.`, 'error');
-                return;
-        
-        }  
-            
-            
+      function confirmNewPlayerStart(e) {
+            if (e && e.preventDefault) e.preventDefault();
             const mName = (document.getElementById('np-manager-name').value || 'Coach R3').trim();
             const cName = (document.getElementById('np-club-name').value || 'FC Melle').trim();
             state = createCleanState(cName, mName);
             state.managerName = mName;
             incrementIpAccountCount();
-           if (typeof saveGame === 'function') saveGame();
+            if (typeof saveGame === 'function') saveGame();
             if (typeof syncOtherLocalAccountsIntoLeague === 'function') syncOtherLocalAccountsIntoLeague();
             if (typeof closeNewPlayerScreen === 'function') closeNewPlayerScreen();
             if (typeof renderView === 'function') renderView();
