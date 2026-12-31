@@ -2689,7 +2689,7 @@ function switchTab(tab) {
             renderView();
         }// Permet de choisir l'équipe (A ou B) alignée pour le prochain match directement depuis l'onglet Effectif
         function setNextMatchTeam(team) {
-            ensureSquadTeams();
+         ensureSquadTeams();
             ensureSeasonFixtures();
             const roundIdx = state.round || 0;
             const myClub = state.clubName || 'Mon Club';
@@ -2701,7 +2701,62 @@ function switchTab(tab) {
             window.selectedSquadTeam = team;
             state.activeLineupTeam = team;
             if (typeof saveGame === 'function') saveGame();
-            renderView();
+           renderView();
+        }// Recalcule automatiquement tout le classement à partir des matchs de championnat joués
+        function recalculateLeagueStandings() {
+            state.league = state.league || [];
+            const tableMap = new Map();
+
+            // Initialise chaque club à zéro
+            state.league.forEach(t => {
+                tableMap.set(t.name, {
+                    ...t,
+                    pts: 0,
+                    w: 0,
+                    d: 0,
+                    l: 0,
+                    gf: 0,
+                    ga: 0
+                });
+            });
+
+            // Parcourt toutes les journées et tous les matchs joués
+            (state.fixtures || []).forEach(roundMatches => {
+                (roundMatches || []).forEach(m => {
+                    if (!m || !m.played || m.homeGoals === null || m.awayGoals === null) return;
+                    const home = tableMap.get(m.home);
+                    const away = tableMap.get(m.away);
+                    if (!home || !away) return;
+
+                    const hg = Number(m.homeGoals) || 0;
+                    const ag = Number(m.awayGoals) || 0;
+
+                    home.gf += hg;
+                    home.ga += ag;
+                    away.gf += ag;
+                    away.ga += hg;
+
+                    if (hg > ag) {
+                        home.w += 1;
+                        home.pts += 3;
+                        away.l += 1;
+                    } else if (hg < ag) {
+                        away.w += 1;
+                        away.pts += 3;
+                        home.l += 1;
+                    } else {
+                        home.d += 1;
+                        away.d += 1;
+                        home.pts += 1;
+                        away.pts += 1;
+                    }
+                });
+            });
+
+            // Remplace le classement trié par points puis différence de buts
+            state.league = [...tableMap.values()].sort(
+                (a, b) => (b.pts - a.pts) || ((b.gf - b.ga) - (a.gf - a.ga)) || (b.gf - a.gf)
+            );
         }
             // Lance le match officiel de la journée en cours et met à jour le classement + primes
         function startMatch() {
