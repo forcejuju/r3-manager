@@ -1046,7 +1046,133 @@ function checkRealManagersForfeit(roundIndex) {
         function getSlotStorageKey(slot) {
             return slot === 1 ? STORAGE_KEY : `${STORAGE_KEY}_slot_2`;
         }
+// --- MOTEUR DE MATCH EN DIRECT (TEMPS RÉEL) ---
+        window.liveMatch = null;
+        let liveMatchInterval = null;
 
+        function startLiveMatch(teamChoice, opponentName, isLeague = false, roundIdx = null, matchIdx = null) {
+            if (liveMatchInterval) clearInterval(liveMatchInterval);
+            ensureSquadTeams();
+            const team = teamChoice || window.selectedSquadTeam || 'A';
+            const comp = (state.teamComps && state.teamComps[team]) || '4-3-3';
+            const opp = opponentName || 'FC Rival R3';
+            const teamPlayers = (state.squad || []).filter(p => (p.team || 'A') === team);
+            const avgOvr = teamPlayers.length
+                ? Math.round(teamPlayers.reduce((s, p) => s + (p.ovr || 60), 0) / teamPlayers.length)
+                : 60;
+
+            window.liveMatch = {
+                active: true,
+                paused: false,
+                minute: 0,
+                speed: 650,
+                teamChoice: team,
+                myClub: state.clubName || 'Mon Club',
+                opponent: opp,
+                myGoals: 0,
+                oppGoals: 0,
+                tactic: 'Équilibré', // Défensif | Équilibré | Offensif | Contre-attaque
+                formation: comp,
+                myOvr: avgOvr,
+                oppOvr: Math.max(55, Math.min(72, avgOvr + Math.floor(Math.random() * 7) - 3)),
+                isLeague,
+                roundIdx,
+                matchIdx,
+                events: [{ min: 0, text: `Coup d'envoi ! ${state.clubName || 'Mon Club'} (${comp}) affronte ${opp}.`, type: 'info' }]
+            };
+
+            window.currentTab = 'live_match';
+            renderView();
+            liveMatchInterval = setInterval(tickLiveMatch, window.liveMatch.speed);
+        }
+
+        function setLiveTactic(newTactic) {
+            if (!window.liveMatch || !window.liveMatch.active) return;
+            if (window.liveMatch.tactic === newTactic) return;
+            window.liveMatch.tactic = newTactic;
+            window.liveMatch.events.unshift({
+                min: window.liveMatch.minute,
+                text: `Changement tactique en direct : passage en <strong>${newTactic}</strong>.`,
+                type: 'tactic'
+            });
+            renderView();
+        }
+
+        function setLiveFormation(newComp) {
+            if (!window.liveMatch || !window.liveMatch.active) return;
+            if (window.liveMatch.formation === newComp) return;
+            window.liveMatch.formation = newComp;
+            if (state.teamComps) state.teamComps[window.liveMatch.teamChoice] = newComp;
+            window.liveMatch.events.unshift({
+                min: window.liveMatch.minute,
+                text: `Changement de système : l'équipe passe en <strong>${newComp}</strong>.`,
+                type: 'tactic'
+            });
+            renderView();
+        }
+
+        function toggleLivePause() {
+            if (!window.liveMatch || !window.liveMatch.active) return;
+            window.liveMatch.paused = !window.liveMatch.paused;
+            renderView();
+        }
+
+        function tickLiveMatch() {
+            const lm = window.liveMatch;
+            if (!lm || !lm.active || lm.paused) return;
+
+            lm.minute += 1;
+
+            let atkMod = 1.0;
+            let defMod = 1.0;
+            if (lm.tactic === 'Offensif') { atkMod = 1.45; defMod = 1.35; }
+            else if (lm.tactic === 'Défensif') { atkMod = 0.65; defMod = 0.6; }
+            else if (lm.tactic === 'Contre-attaque') { atkMod = 1.15; defMod = 0.85; }
+
+            const ovrDiff = (lm.myOvr - lm.oppOvr) * 0.0015;
+            const myGoalChance = Math.max(0.01, (0.022 + ovrDiff) * atkMod);
+            const oppGoalChance = Math.max(0.008, (0.020 - ovrDiff) * defMod);
+
+            if (Math.random() < myGoalChance) {
+                lm.myGoals += 1;
+                lm.events.unshift({
+                    min: lm.minute,
+                    text: `⚽ <strong>BUT pour ${lm.myClub} !</strong> (${lm.myGoals} - ${lm.oppGoals})`,
+                    type: 'goal_me'
+                });
+            } else if (Math.random() < oppGoalChance) {
+                lm.oppGoals += 1;
+                lm.events.unshift({
+                    min: lm.minute,
+                    text: `⚽ But de ${lm.opponent}... (${lm.myGoals} - ${lm.oppGoals})`,
+                    type: 'goal_opp'
+                });
+            } else if (lm.minute % 15 === 0 && lm.minute < 90) {
+                lm.events.unshift({
+                    min: lm.minute,
+                    text: `Action chaude ! Tactique actuelle : ${lm.tactic} (${lm.formation}).`,
+                    type: 'info'
+                });
+            }
+
+            if (lm.minute >= 90) {
+                lm.active = false;
+                clearInterval(liveMatchInterval);
+                liveMatchInterval = null;
+                lm.events.unshift({
+                    min: 90,
+                    text: `🏁 <strong>Coup de sifflet final !</strong> Score : ${lm.myClub} ${lm.myGoals} - ${lm.oppGoals} ${lm.opponent}.`,
+                    type: 'end'
+                });
+                if (typeof saveGame === 'function') saveGame();
+            }
+
+            if (window.currentTab === 'live_match') {
+                renderView();
+            }
+        }tchInterval = null;
+
+        
         function getSlotInfo(slot) {
             try {
                 const raw = localStorage.getItem(getSlotStorageKey(slot));
