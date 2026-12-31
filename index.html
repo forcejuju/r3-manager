@@ -2475,6 +2475,122 @@ function switchTab(tab) {
                 console.warn('Erreur loadFirebaseStandings:', e);
             }
         }
+}}// Initialisation du marché des transferts (Enchères 1h, Joueurs libres, Prêts, Échanges)
+        function initTransferMarket() {
+            if (!state.transferMarket) {
+                const now = Date.now();
+                const oneHour = 3600 * 1000;
+                state.transferMarket = {
+                    auctions: [
+                        { id: 'auc1', name: 'Lucas Moreau', pos: 'BU', age: 23, ovr: 68, currentBid: 12000, bidder: 'IA', endsAt: now + oneHour },
+                        { id: 'auc2', name: 'Yanis Benali', pos: 'MC', age: 21, ovr: 65, currentBid: 9000, bidder: 'IA', endsAt: now + oneHour },
+                        { id: 'auc3', name: 'Théo Girard', pos: 'DC', age: 25, ovr: 66, currentBid: 10500, bidder: 'IA', endsAt: now + oneHour }
+                    ],
+                    freeAgents: [
+                        { id: 'free1', name: 'Karim Ziani', pos: 'MOC', age: 28, ovr: 63, salary: 1500 },
+                        { id: 'free2', name: 'Hugo Lambert', pos: 'AG', age: 22, ovr: 60, salary: 1000 },
+                        { id: 'free3', name: 'Mathis Roy', pos: 'GB', age: 24, ovr: 62, salary: 1200 }
+                    ],
+                    loans: [
+                        { id: 'loan1', name: 'Enzo Petit', pos: 'AD', age: 19, ovr: 67, club: 'Niort B', loanFee: 2500 },
+                        { id: 'loan2', name: 'Noé Lefèvre', pos: 'MDC', age: 20, ovr: 66, club: 'Poitiers B', loanFee: 2000 }
+                    ],
+                    exchanges: [
+                        { id: 'ex1', name: 'Romain Dupuis', pos: 'DC', age: 26, ovr: 67, club: 'Saint-Maixent', reqPos: 'BU' },
+                        { id: 'ex2', name: 'Sami Haddad', pos: 'MC', age: 24, ovr: 68, club: 'Celles-sur-Belle', reqPos: 'DC' }
+                    ]
+                };
+            }
+        }
+
+        function formatCountdown(endsAt) {
+            const diff = Math.max(0, Math.floor((endsAt - Date.now()) / 1000));
+            if (diff === 0) return 'Terminée';
+            const m = Math.floor(diff / 60);
+            const s = diff % 60;
+            return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+        }
+
+        function placeAuctionBid(id) {
+            const auc = (state.transferMarket?.auctions || []).find(a => a.id === id);
+            if (!auc) return;
+            if (Date.now() >= auc.endsAt) { alert('Cette enchère est terminée !'); return; }
+            const nextBid = auc.currentBid + 1000;
+            if ((state.budget || 0) < nextBid) { alert(`Budget insuffisant ! Il faut ${nextBid} €.`); return; }
+            auc.currentBid = nextBid;
+            auc.bidder = state.clubName || 'Mon Club';
+            if (typeof saveGame === 'function') saveGame();
+            renderView();
+        }
+
+        function claimAuction(id) {
+            const idx = (state.transferMarket?.auctions || []).findIndex(a => a.id === id);
+            if (idx === -1) return;
+            const auc = state.transferMarket.auctions[idx];
+            if (auc.bidder !== (state.clubName || 'Mon Club')) { alert('Vous n\'avez pas remporté cette enchère.'); return; }
+            if ((state.budget || 0) < auc.currentBid) { alert('Budget insuffisant pour payer ce transfert.'); return; }
+            state.budget -= auc.currentBid;
+            state.squad = state.squad || [];
+            state.squad.push({ name: auc.name, pos: auc.pos, age: auc.age, ovr: auc.ovr, xp: 0 });
+            state.transferMarket.auctions.splice(idx, 1);
+            if (typeof saveGame === 'function') saveGame();
+            alert(`${auc.name} a rejoint votre club !`);
+            renderView();
+        }
+
+        function signFreeAgent(id) {
+            const idx = (state.transferMarket?.freeAgents || []).findIndex(p => p.id === id);
+            if (idx === -1) return;
+            const p = state.transferMarket.freeAgents[idx];
+            if ((state.budget || 0) < p.salary) { alert(`Budget insuffisant (${p.salary} €).`); return; }
+            state.budget -= p.salary;
+            state.squad = state.squad || [];
+            state.squad.push({ name: p.name, pos: p.pos, age: p.age, ovr: p.ovr, xp: 0 });
+            state.transferMarket.freeAgents.splice(idx, 1);
+            if (typeof saveGame === 'function') saveGame();
+            alert(`${p.name} a signé librement !`);
+            renderView();
+        }
+
+        function signLoan(id) {
+            const idx = (state.transferMarket?.loans || []).findIndex(p => p.id === id);
+            if (idx === -1) return;
+            const p = state.transferMarket.loans[idx];
+            if ((state.budget || 0) < p.loanFee) { alert(`Budget insuffisant (${p.loanFee} €).`); return; }
+            state.budget -= p.loanFee;
+            state.squad = state.squad || [];
+            state.squad.push({ name: `${p.name} (Prêt)`, pos: p.pos, age: p.age, ovr: p.ovr, xp: 0, isLoan: true });
+            state.transferMarket.loans.splice(idx, 1);
+            if (typeof saveGame === 'function') saveGame();
+            alert(`${p.name} arrive en prêt depuis ${p.club} !`);
+            renderView();
+        }
+
+        function doExchange(exId) {
+            const exIdx = (state.transferMarket?.exchanges || []).findIndex(e => e.id === exId);
+            if (exIdx === -1) return;
+            const ex = state.transferMarket.exchanges[exIdx];
+            const select = document.getElementById(`exchange-select-${exId}`);
+            if (!select || select.value === '') { alert('Choisissez un joueur à échanger.'); return; }
+            const myIdx = parseInt(select.value, 10);
+            const myPlayer = state.squad[myIdx];
+            if (!myPlayer) return;
+            state.squad.splice(myIdx, 1);
+            state.squad.push({ name: ex.name, pos: ex.pos, age: ex.age, ovr: ex.ovr, xp: 0 });
+            state.transferMarket.exchanges.splice(exIdx, 1);
+            if (typeof saveGame === 'function') saveGame();
+            alert(`Échange réussi ! ${myPlayer.name} ↔ ${ex.name}`);
+            renderView();
+        }
+
+        setInterval(() => {
+            if (window.currentTab === 'transfers' || window.currentTab === 'transferts' || window.currentTab === 'mercato') {
+                document.querySelectorAll('.r3-auction-timer').forEach(el => {
+                    const endsAt = Number(el.dataset.ends);
+                    if (endsAt) el.textContent = formatCountdown(endsAt);
+                });
+            }
+        }, 1000);
     </script>
     <script>
        function renderView() {
@@ -2554,7 +2670,88 @@ if (typeof syncOtherLocalAccountsIntoLeague === 'function') {
                 });
                 return;
             }
-                            
+                if (tab === 'transfers' || tab === 'transferts' || tab === 'mercato') {
+                initTransferMarket();
+                const sub = window.transferSubTab || 'auctions';
+                const tm = state.transferMarket;
+                const myOptions = (state.squad || []).map((p, i) => `<option value="${i}">${p.name} (${p.pos} - ${p.ovr})</option>`).join('');
+
+                let bodyHtml = '';
+                if (sub === 'auctions') {
+                    bodyHtml = tm.auctions.length ? tm.auctions.map(a => {
+                        const ended = Date.now() >= a.endsAt;
+                        const isMine = a.bidder === (state.clubName || 'Mon Club');
+                        return `<tr style="border-bottom:1px solid #334155;">
+                            <td style="padding:8px;">${a.name}</td>
+                            <td style="padding:8px;">${a.pos}</td>
+                            <td style="padding:8px;color:#22c55e;font-weight:bold;">${a.ovr}</td>
+                            <td style="padding:8px;color:#f59e0b;font-weight:bold;">${a.currentBid} €</td>
+                            <td style="padding:8px;">${a.bidder}</td>
+                            <td style="padding:8px;" class="r3-auction-timer" data-ends="${a.endsAt}">${formatCountdown(a.endsAt)}</td>
+                            <td style="padding:8px;">
+                                ${ended
+                                    ? (isMine ? `<button onclick="claimAuction('${a.id}')" style="background:#22c55e;color:#fff;border:none;padding:6px 10px;border-radius:6px;cursor:pointer;">Récupérer</button>` : 'Terminée')
+                                    : `<button onclick="placeAuctionBid('${a.id}')" style="background:#3b82f6;color:#fff;border:none;padding:6px 10px;border-radius:6px;cursor:pointer;">+1 000 €</button>`}
+                            </td>
+                        </tr>`;
+                    }).join('') : `<tr><td colspan="7" style="padding:12px;text-align:center;">Aucune enchère en cours.</td></tr>`;
+                } else if (sub === 'free') {
+                    bodyHtml = tm.freeAgents.length ? tm.freeAgents.map(p => `<tr style="border-bottom:1px solid #334155;">
+                        <td style="padding:8px;">${p.name}</td>
+                        <td style="padding:8px;">${p.pos}</td>
+                        <td style="padding:8px;color:#22c55e;font-weight:bold;">${p.ovr}</td>
+                        <td style="padding:8px;">${p.age} ans</td>
+                        <td style="padding:8px;color:#f59e0b;">${p.salary} € (prime)</td>
+                        <td style="padding:8px;"><button onclick="signFreeAgent('${p.id}')" style="background:#10b981;color:#fff;border:none;padding:6px 10px;border-radius:6px;cursor:pointer;">Signer libre</button></td>
+                    </tr>`).join('') : `<tr><td colspan="6" style="padding:12px;text-align:center;">Aucun joueur libre disponible.</td></tr>`;
+                } else if (sub === 'loans') {
+                    bodyHtml = tm.loans.length ? tm.loans.map(p => `<tr style="border-bottom:1px solid #334155;">
+                        <td style="padding:8px;">${p.name}</td>
+                        <td style="padding:8px;">${p.pos}</td>
+                        <td style="padding:8px;color:#22c55e;font-weight:bold;">${p.ovr}</td>
+                        <td style="padding:8px;">${p.club}</td>
+                        <td style="padding:8px;color:#f59e0b;">${p.loanFee} €</td>
+                        <td style="padding:8px;"><button onclick="signLoan('${p.id}')" style="background:#8b5cf6;color:#fff;border:none;padding:6px 10px;border-radius:6px;cursor:pointer;">Emprunter</button></td>
+                    </tr>`).join('') : `<tr><td colspan="6" style="padding:12px;text-align:center;">Aucun joueur en prêt disponible.</td></tr>`;
+                } else if (sub === 'exchanges') {
+                    bodyHtml = tm.exchanges.length ? tm.exchanges.map(ex => `<tr style="border-bottom:1px solid #334155;">
+                        <td style="padding:8px;">${ex.name}</td>
+                        <td style="padding:8px;">${ex.pos}</td>
+                        <td style="padding:8px;color:#22c55e;font-weight:bold;">${ex.ovr}</td>
+                        <td style="padding:8px;">${ex.club} (cherche ${ex.reqPos})</td>
+                        <td style="padding:8px;">
+                            <select id="exchange-select-${ex.id}" style="background:#0f172a;color:#fff;border:1px solid #334155;padding:4px;border-radius:4px;">
+                                <option value="">Choisir joueur...</option>${myOptions}
+                            </select>
+                            <button onclick="doExchange('${ex.id}')" style="background:#f97316;color:#fff;border:none;padding:6px 10px;border-radius:6px;cursor:pointer;margin-left:6px;">Échanger</button>
+                        </td>
+                    </tr>`).join('') : `<tr><td colspan="5" style="padding:12px;text-align:center;">Aucune proposition d'échange.</td></tr>`;
+                }
+
+                const headHtml = sub === 'auctions'
+                    ? '<th>Joueur</th><th>Poste</th><th>Niv</th><th>Offre</th><th>Leader</th><th>Temps</th><th>Action</th>'
+                    : sub === 'free'
+                    ? '<th>Joueur</th><th>Poste</th><th>Niv</th><th>Âge</th><th>Coût</th><th>Action</th>'
+                    : sub === 'loans'
+                    ? '<th>Joueur</th><th>Poste</th><th>Niv</th><th>Club</th><th>Frais</th><th>Action</th>'
+                    : '<th>Joueur</th><th>Poste</th><th>Niv</th><th>Club</th><th>Votre joueur à échanger</th>';
+
+                container.innerHTML = `
+                    <div style="padding:20px;color:#fff;">
+                        <h2 style="margin-top:0;">Marché des Transferts <span style="font-size:14px;color:#f59e0b;font-weight:normal;">(Budget : ${state.budget || 0} €)</span></h2>
+                        <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap;">
+                            <button onclick="window.transferSubTab='auctions';renderView();" style="background:${sub==='auctions'?'#3b82f6':'#1e293b'};color:#fff;border:none;padding:8px 14px;border-radius:6px;cursor:pointer;">Enchères (1h)</button>
+                            <button onclick="window.transferSubTab='free';renderView();" style="background:${sub==='free'?'#10b981':'#1e293b'};color:#fff;border:none;padding:8px 14px;border-radius:6px;cursor:pointer;">Joueurs libres</button>
+                            <button onclick="window.transferSubTab='loans';renderView();" style="background:${sub==='loans'?'#8b5cf6':'#1e293b'};color:#fff;border:none;padding:8px 14px;border-radius:6px;cursor:pointer;">Prêts</button>
+                            <button onclick="window.transferSubTab='exchanges';renderView();" style="background:${sub==='exchanges'?'#f97316':'#1e293b'};color:#fff;border:none;padding:8px 14px;border-radius:6px;cursor:pointer;">Échanges</button>
+                        </div>
+                        <table style="width:100%;border-collapse:collapse;text-align:left;">
+                            <thead><tr style="background:#1e293b;">${headHtml}</tr></thead>
+                            <tbody>${bodyHtml}</tbody>
+                        </table>
+                    </div>`;
+                return;
+            }            
             if (tab === 'xp' || tab === 'xp_joueurs' || tab === 'xp_players') {
                 const rows = (state.squad || []).map((p, idx) => `
                     <tr style="border-bottom:1px solid #334155;">
