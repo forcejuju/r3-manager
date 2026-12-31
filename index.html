@@ -2736,47 +2736,7 @@ function switchTab(tab) {
             if (typeof saveGame === 'function') saveGame();
         }
 
-            if (Array.isArray(state.fixtures) && state.fixtures.length >= expectedRounds) {
-                return;
-            }
-
-            const firstLeg = [];
-            const rotation = [...teams];
-            for (let r = 0; r < n - 1; r++) {
-                const roundMatches = [];
-                for (let i = 0; i < n / 2; i++) {
-                    const home = rotation[i];
-                    const away = rotation[n - 1 - i];
-                    if (home !== 'EXEMPT' && away !== 'EXEMPT') {
-                        roundMatches.push({
-                            home,
-                            away,
-                            played: false,
-                            homeGoals: null,
-                            awayGoals: null,
-                            teamChoice: 'A'
-                        });
-                    }
-                }
-                firstLeg.push(roundMatches);
-                rotation.splice(1, 0, rotation.pop());
-            }
-
-            const secondLeg = firstLeg.map(roundMatches =>
-                roundMatches.map(m => ({
-                    home: m.away,
-                    away: m.home,
-                    played: false,
-                    homeGoals: null,
-                    awayGoals: null,
-                    teamChoice: 'A'
-                }))
-            );
-
-            state.fixtures = [...firstLeg, ...secondLeg];
-            if (typeof saveGame === 'function') saveGame();
-        }
-
+           
         // Permet d'assigner l'Équipe A ou l'Équipe B à un match du calendrier
         function setMatchTeam(roundIdx, matchIdx, team) {
             if (!state.fixtures || !state.fixtures[roundIdx] || !state.fixtures[roundIdx][matchIdx]) return;
