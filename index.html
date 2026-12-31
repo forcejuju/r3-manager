@@ -3058,18 +3058,9 @@ if (tab === 'calendar' || tab === 'calendrier' || tab === 'fixtures') {
                             <tbody>${matchesHtml}</tbody>
                         </table>
                     </div>`;
-                }).join('');
+                
 
-                    return `
-                    <div style="background:#0f172a;border:1px solid ${isCurrent?'#22c55e':'#334155'};border-radius:8px;margin-bottom:14px;overflow:hidden;">
-                        <div style="background:${isCurrent?'#14532d':'#1e293b'};padding:8px 12px;font-weight:bold;display:flex;justify-content:space-between;align-items:center;">
-                            <span>Journée ${rIdx + 1} (${legLabel})</span>
-                            ${isCurrent ? '<span style="font-size:12px;color:#22c55e;">● Prochaine journée</span>' : ''}
-                        </div>
-                        <table style="width:100%;border-collapse:collapse;">
-                            <tbody>${matchesHtml}</tbody>
-                        </table>
-                    </div>`;
+                    
                 }).join('');
 
                 container.innerHTML = `
