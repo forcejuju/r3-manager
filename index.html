@@ -1066,7 +1066,7 @@ function checkRealManagersForfeit(roundIndex) {
                 active: true,
                 paused: false,
                 minute: 0,
-                speed: 650,
+                speed: 2000, // 2s par minute de jeu = 3 minutes réelles pour 90'
                 teamChoice: team,
                 myClub: state.clubName || 'Mon Club',
                 opponent: opp,
@@ -1164,14 +1164,28 @@ function checkRealManagersForfeit(roundIndex) {
                     min: 90,
                     text: `🏁 <strong>Coup de sifflet final !</strong> Score : ${lm.myClub} ${lm.myGoals} - ${lm.oppGoals} ${lm.opponent}.`,
                     type: 'end'
-                });
-                if (typeof saveGame === 'function') saveGame();
-            }
+              });
+    if (lm.isLeague && lm.roundIdx !== null && lm.matchIdx !== null && state.fixtures && state.fixtures[lm.roundIdx] && state.fixtures[lm.roundIdx][lm.matchIdx]) {
+        const fx = state.fixtures[lm.roundIdx][lm.matchIdx];
+        fx.played = true;
+        if (fx.home === lm.myClub) {
+            fx.homeGoals = lm.myGoals;
+            fx.awayGoals = lm.oppGoals;
+        } else {
+            fx.homeGoals = lm.oppGoals;
+            fx.awayGoals = lm.myGoals;
+        }
+        if (typeof recalculateLeagueStandings === 'function') {
+            recalculateLeagueStandings();
+        }
+    }
+    if (typeof saveGame === 'function') saveGame();
+}
 
-            if (window.currentTab === 'live_match') {
-                renderView();
-            }
-        }tchInterval = null;
+if (window.currentTab === 'live_match') {
+    renderView();
+}
+}
 
         
         function getSlotInfo(slot) {
@@ -3116,6 +3130,7 @@ if (tab === 'calendar' || tab === 'calendrier' || tab === 'fixtures') {
                             <div style="display:flex;gap:6px;align-items:center;">
                                 <button onclick="setMatchTeam(${rIdx}, ${mIdx}, 'A')" style="background:${choice==='A'?'#3b82f6':'#1e293b'};color:#fff;border:none;padding:4px 10px;border-radius:6px;cursor:pointer;font-size:12px;font-weight:${choice==='A'?'bold':'normal'};">Éq. A</button>
                                 <button onclick="setMatchTeam(${rIdx}, ${mIdx}, 'B')" style="background:${choice==='B'?'#f97316':'#1e293b'};color:#fff;border:none;padding:4px 10px;border-radius:6px;cursor:pointer;font-size:12px;font-weight:${choice==='B'?'bold':'normal'};">Éq. B</button>
+                           ${!m.played ? `<button onclick="startLiveMatch('${choice}', '${opponentName}', true, ${rIdx}, ${mIdx})" style="background:#22c55e;color:#fff;border:none;padding:4px 8px;border-radius:6px;cursor:pointer;font-size:12px;font-weight:bold;">▶ Direct</button>` : ''}
                             </div>` : `<span style="color:#64748b;font-size:12px;">-</span>`;
 
                         return `
