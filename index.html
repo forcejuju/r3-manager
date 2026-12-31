@@ -2432,7 +2432,24 @@ if (typeof syncOtherLocalAccountsIntoLeague === 'function') {
     syncOtherLocalAccountsIntoLeague();
 }
             if (tab === 'standings' || tab === 'classement') {
-                const sorted = [...(state.league || [])].sort((a, b) => (b.pts || 0) - (a.pts || 0) || ((b.gf - b.ga) - (a.gf - a.ga)));
+                const leagueMap = new Map();
+                (state.league || []).forEach(t => leagueMap.set(t.name, { ...t }));
+                for (let i = 0; i < localStorage.length; i++) {
+                    const k = localStorage.key(i);
+                    if (k && k.startsWith('r3_manager_save_')) {
+                        try {
+                            const other = JSON.parse(localStorage.getItem(k));
+                            if (other && other.clubName && !leagueMap.has(other.clubName)) {
+                                leagueMap.set(other.clubName, {
+                                    name: other.clubName,
+                                    pts: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0,
+                                    isUser: other.clubName === state.clubName
+                                });
+                            }
+                        } catch (e) {}
+                    }
+                }
+                const sorted = [...leagueMap.values()].sort((a, b) => (b.pts || 0) - (a.pts || 0) || ((b.gf - b.ga) - (a.gf - a.ga)));
                 const rows = sorted.map((t, i) => `
                     <tr style="border-bottom:1px solid #334155;${t.isUser ? 'background:#1e3a5f;' : ''}">
                         <td style="padding:8px;">${i + 1}</td>
