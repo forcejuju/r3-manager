@@ -2588,8 +2588,37 @@ function switchTab(tab) {
                     const endsAt = Number(el.dataset.ends);
                     if (endsAt) el.textContent = formatCountdown(endsAt);
                 });
+           }}, 1000);
+        // Gestion de l'effectif (27 joueurs max, Équipe A / B, changement de joueur et compositions)
+        function ensureSquadTeams() {
+            state.squad = state.squad || [];
+            if (!state.teamComps) {
+                state.teamComps = { A: '4-3-3', B: '4-4-2' };
             }
-        }, 1000);
+            if (!window.selectedSquadTeam) {
+                window.selectedSquadTeam = 'A';
+            }
+            state.squad.forEach((p, i) => {
+                if (!p.team) {
+                    p.team = i < 14 ? 'A' : 'B';
+                }
+            });
+        }
+
+        function setPlayerTeam(idx, team) {
+            ensureSquadTeams();
+            if (!state.squad[idx]) return;
+            state.squad[idx].team = team;
+            if (typeof saveGame === 'function') saveGame();
+            renderView();
+        }
+
+        function setTeamComposition(team, comp) {
+            ensureSquadTeams();
+            state.teamComps[team] = comp;
+            if (typeof saveGame === 'function') saveGame();
+            renderView();
+        }}, 1000);
     </script>
     <script>
        function renderView() {
@@ -2619,22 +2648,57 @@ function switchTab(tab) {
                 return;
             }
 
-            if (tab === 'squad' || tab === 'effectif') {
-                const rows = (state.squad || []).map(p => `
+           if (tab === 'squad' || tab === 'effectif') {
+                ensureSquadTeams();
+                const maxPlayers = 27;
+                const activeTeam = window.selectedSquadTeam || 'A';
+                const currentComp = state.teamComps[activeTeam] || '4-3-3';
+                const teamPlayers = (state.squad || [])
+                    .map((p, idx) => ({ ...p, _idx: idx }))
+                    .filter(p => (p.team || 'A') === activeTeam);
+                const countA = (state.squad || []).filter(p => (p.team || 'A') === 'A').length;
+                const countB = (state.squad || []).filter(p => (p.team || 'A') === 'B').length;
+                const comps = ['4-3-3', '4-4-2', '4-2-3-1', '3-5-2', '5-3-2'];
+
+                const rows = teamPlayers.length ? teamPlayers.map(p => {
+                    const otherTeam = activeTeam === 'A' ? 'B' : 'A';
+                    return `
                     <tr style="border-bottom:1px solid #334155;">
                         <td style="padding:8px;">${p.name}</td>
                         <td style="padding:8px;">${p.pos}</td>
                         <td style="padding:8px;">${p.age} ans</td>
                         <td style="padding:8px;color:#22c55e;font-weight:bold;">${p.ovr}</td>
-                    </tr>`).join('');
+                        <td style="padding:8px;">
+                            <button onclick="setPlayerTeam(${p._idx}, '${otherTeam}')" style="background:#3b82f6;color:#fff;border:none;padding:5px 10px;border-radius:6px;cursor:pointer;">
+                                Envoyer en Équipe ${otherTeam}
+                            </button>
+                        </td>
+                    </tr>`;
+                }).join('') : `<tr><td colspan="5" style="padding:12px;text-align:center;">Aucun joueur dans l'Équipe ${activeTeam}.</td></tr>`;
+
+                const compButtons = comps.map(c => `
+                    <button onclick="setTeamComposition('${activeTeam}', '${c}')" style="background:${currentComp===c?'#10b981':'#1e293b'};color:#fff;border:none;padding:6px 12px;border-radius:6px;cursor:pointer;font-weight:${currentComp===c?'bold':'normal'};">
+                        ${c}
+                    </button>`).join('');
+
                 container.innerHTML = `
                     <div style="padding:20px;color:#fff;">
-                        <h2 style="margin-top:0;">Effectif — ${state.clubName}</h2>
+                        <h2 style="margin-top:0;">Effectif – ${state.clubName || 'Mon Club'} <span style="font-size:14px;color:${state.squad.length>=maxPlayers?'#ef4444':'#22c55e'};">(${state.squad.length} / ${maxPlayers} joueurs)</span></h2>
+                        <div style="display:flex;gap:10px;margin-bottom:14px;flex-wrap:wrap;align-items:center;">
+                            <button onclick="window.selectedSquadTeam='A';renderView();" style="background:${activeTeam==='A'?'#3b82f6':'#1e293b'};color:#fff;border:none;padding:8px 16px;border-radius:6px;cursor:pointer;font-weight:bold;">Équipe A (${countA})</button>
+                            <button onclick="window.selectedSquadTeam='B';renderView();" style="background:${activeTeam==='B'?'#f97316':'#1e293b'};color:#fff;border:none;padding:8px 16px;border-radius:6px;cursor:pointer;font-weight:bold;">Équipe B (${countB})</button>
+                        </div>
+                        <div style="background:#0f172a;padding:12px;border-radius:8px;border:1px solid #334155;margin-bottom:16px;">
+                            <div style="margin-bottom:8px;font-size:14px;">Composition pour le prochain match (<strong>Équipe ${activeTeam}</strong>) : <span style="color:#10b981;font-weight:bold;">${currentComp}</span></div>
+                            <div style="display:flex;gap:8px;flex-wrap:wrap;">${compButtons}</div>
+                        </div>
                         <table style="width:100%;border-collapse:collapse;text-align:left;">
-                            <thead><tr style="background:#1e293b;"><th style="padding:8px;">Nom</th><th style="padding:8px;">Poste</th><th style="padding:8px;">Âge</th><th style="padding:8px;">GEN</th></tr></thead>
+                            <thead><tr style="background:#1e293b;"><th style="padding:8px;">Nom</th><th style="padding:8px;">Poste</th><th style="padding:8px;">Âge</th><th style="padding:8px;">Niv</th><th style="padding:8px;">Action</th></tr></thead>
                             <tbody>${rows}</tbody>
                         </table>
                     </div>`;
+                return;
+            }
                 return;
             }
 if (typeof syncOtherLocalAccountsIntoLeague === 'function') {
