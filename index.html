@@ -1042,7 +1042,8 @@ function checkRealManagersForfeit(roundIndex) {
             });
 
             saveGame();
-            if (typeof renderView === 'function') renderView();
+            if (typeof renderView === 'function') renderView();}
+        
         function getSlotStorageKey(slot) {
             return slot === 1 ? STORAGE_KEY : `${STORAGE_KEY}_slot_2`;
         }
