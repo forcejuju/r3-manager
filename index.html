@@ -885,7 +885,7 @@ function createCleanState(clubName, managerName) {
                 }
             });
 
-            if (window.integrateRealManagersIntoLeague && Array.isArray(mpClubs) && mpClubs.length > 0) {
+           if (window.integrateRealManagersIntoLeague && typeof mpClubs !== 'undefined' && Array.isArray(mpClubs) && mpClubs.length > 0) {
                 window.integrateRealManagersIntoLeague(mpClubs);
             }
 
