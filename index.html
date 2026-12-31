@@ -2590,6 +2590,7 @@ function switchTab(tab) {
                 });
            }}, 1000);
         // Gestion de l'effectif (27 joueurs max, Équipe A / B, changement de joueur et compositions)
+        // Gestion de l'effectif (27 joueurs max, Équipe A / B, changement de joueur et compositions)
         function ensureSquadTeams() {
             state.squad = state.squad || [];
             if (!state.teamComps) {
@@ -2598,25 +2599,37 @@ function switchTab(tab) {
             if (!window.selectedSquadTeam) {
                 window.selectedSquadTeam = 'A';
             }
+
+            // Génération automatique de noms réalistes pour remplacer "Joueur"
+            const firstNames = ['Lucas', 'Théo', 'Enzo', 'Hugo', 'Mathis', 'Yanis', 'Romain', 'Antoine', 'Clément', 'Julien', 'Maxime', 'Thomas', 'Nicolas', 'Alexandre', 'Mehdi', 'Sofiane', 'Dylan', 'Kévin', 'Benoît', 'Damien', 'Léo', 'Noah', 'Axel', 'Tom', 'Gabriel', 'Raphaël', 'Louis', 'Paul'];
+            const lastNames = ['Martin', 'Bernard', 'Dubois', 'Thomas', 'Robert', 'Richard', 'Petit', 'Durand', 'Leroy', 'Moreau', 'Simon', 'Laurent', 'Lefèvre', 'Michel', 'Garcia', 'David', 'Bertrand', 'Roux', 'Vincent', 'Fournier', 'Morel', 'Girard', 'André', 'Mercier', 'Dupont', 'Lambert', 'Bonnet', 'François'];
+
+            const usedNames = new Set(state.squad.map(p => p.name).filter(n => n && !/^joueur\b/i.test(n.trim())));
+            let renamed = false;
+
             state.squad.forEach((p, i) => {
                 if (!p.team) {
                     p.team = i < 14 ? 'A' : 'B';
                 }
+                if (!p.name || /^joueur\b/i.test(p.name.trim())) {
+                    let candidate = '';
+                    let tries = 0;
+                    do {
+                        const f = firstNames[(i * 7 + tries * 3 + Math.floor(Math.random() * firstNames.length)) % firstNames.length];
+                        const l = lastNames[(i * 11 + tries * 5 + Math.floor(Math.random() * lastNames.length)) % lastNames.length];
+                        candidate = `${f} ${l}`;
+                        tries++;
+                    } while (usedNames.has(candidate) && tries < 100);
+                    p.name = candidate;
+                    usedNames.add(candidate);
+                    renamed = true;
+                }
             });
-        }
 
-        function setPlayerTeam(idx, team) {
-            ensureSquadTeams();
-            if (!state.squad[idx]) return;
-            state.squad[idx].team = team;
-            if (typeof saveGame === 'function') saveGame();
-            renderView();
+            if (renamed && typeof saveGame === 'function') {
+                saveGame();
+            }
         }
-
-        function setTeamComposition(team, comp) {
-            ensureSquadTeams();
-            state.teamComps[team] = comp;
-            if (typeof saveGame === 'function') saveGame();
             renderView();
         }
     </script>
