@@ -2379,10 +2379,11 @@ function switchTab(tab) {
                 if (typeof renderView === 'function') {
                     renderView();
                 }
-            } catch (e) {
-                console.warn('switchTab ignoré:', e);
-            }
-   </script>
+           } catch (e) {
+            console.warn('switchTab ignoré:', e);
+        }
+    }
+    </script>
      <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
         <script>const firebaseConfig = {
