@@ -1751,6 +1751,17 @@ function checkRealManagersForfeit(roundIndex) {
             saveGame();
             renderView();
             showToast(`🎉 ${p.name} rejoint votre club (${state.squad.length}/${MAX_SQUAD_PLAYERS}) !`, 'success');
+        }// Récupère automatiquement les enchères remportées dès que le chrono est terminé
+        function autoClaimWonAuctions() {
+            if (typeof state === 'undefined' || !state || !Array.isArray(state.transfers)) return;
+            const now = Date.now();
+            const myClub = state.clubName || 'Mon Club';
+            const won = state.transfers.filter(p => p && p.endsAt && now >= p.endsAt && p.bidder === myClub);
+            won.forEach(p => {
+                if (state.squad.length < (typeof MAX_SQUAD_PLAYERS !== 'undefined' ? MAX_SQUAD_PLAYERS : 27) && state.budget >= p.currentBid) {
+                    claimAuction(p.id);
+                }
+            });
         }
 
         function signFreeAgent(id) {
@@ -2315,10 +2326,18 @@ if (typeof integrateRealManagersIntoLeague === 'function') window.integrateRealM
             }
             function updateFooterStats() { updateUOFooterStats(); }
             setInterval(updateFooterStats, 15000);
-            setInterval(() => {
-                if (currentTab === 'transfers' && state) renderView();
-            }, 1000);
-        });
+           setInterval(() => {
+            if (typeof state === 'undefined' || !state) return;
+            if (typeof autoClaimWonAuctions === 'function') {
+                autoClaimWonAuctions();
+            }
+            if (window.currentTab === 'transfers' || window.currentTab === 'transferts' || window.currentTab === 'mercato') {
+                document.querySelectorAll('.r3-auction-timer').forEach(el => {
+                    const endsAt = Number(el.dataset.ends);
+                    if (endsAt) el.textContent = formatCountdown(endsAt);
+                });
+            }
+        }, 1000);
    window.addEventListener('DOMContentLoaded', () => {
     try {
         if (typeof loadGame === 'function') loadGame();
