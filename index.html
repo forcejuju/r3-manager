@@ -2553,32 +2553,7 @@ if (typeof syncOtherLocalAccountsIntoLeague === 'function') {
                 });
                 return;
             }
-                                });
-                            }
-                        } catch (e) {}
-                    }
-                }
-                const sorted = [...leagueMap.values()].sort((a, b) => (b.pts || 0) - (a.pts || 0) || ((b.gf - b.ga) - (a.gf - a.ga)));
-                const rows = sorted.map((t, i) => `
-                    <tr style="border-bottom:1px solid #334155;${t.isUser ? 'background:#1e3a5f;' : ''}">
-                        <td style="padding:8px;">${i + 1}</td>
-                        <td style="padding:8px;">${t.name}</td>
-                        <td style="padding:8px;font-weight:bold;">${t.pts || 0}</td>
-                        <td style="padding:8px;">${t.w || 0}</td>
-                        <td style="padding:8px;">${t.d || 0}</td>
-                        <td style="padding:8px;">${t.l || 0}</td>
-                    </tr>`).join('');
-                container.innerHTML = `
-                    <div style="padding:20px;color:#fff;">
-                        <h2 style="margin-top:0;">Classement Régional 3</h2>
-                        <table style="width:100%;border-collapse:collapse;text-align:left;">
-                            <thead><tr style="background:#1e293b;"><th style="padding:8px;">#</th><th style="padding:8px;">Club</th><th style="padding:8px;">Pts</th><th style="padding:8px;">V</th><th style="padding:8px;">N</th><th style="padding:8px;">D</th></tr></thead>
-                            <tbody>${rows}</tbody>
-                        </table>
-                    </div>`;
-                return;
-            }
-
+                            
             if (tab === 'xp' || tab === 'xp_joueurs' || tab === 'xp_players') {
                 const rows = (state.squad || []).map((p, idx) => `
                     <tr style="border-bottom:1px solid #334155;">
