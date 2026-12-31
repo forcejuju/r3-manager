@@ -3454,7 +3454,11 @@ if (typeof syncOtherLocalAccountsIntoLeague === 'function') {
             }
            if (tab === 'friendlies' || tab === 'amicaux' || tab === 'amical') {
                 ensureSquadTeams();
-                ensureDailyFriendlies();
+                if (typeof ensureDailyFriendlies === 'function') {
+    ensureDailyFriendlies();
+} else if (!state.friendlies) {
+    state.friendlies = { played: 0, maxPerDay: 3, history: [] };
+}
                 const fr = state.friendlies;
                 const remaining = Math.max(0, fr.maxPerDay - fr.played);
 
