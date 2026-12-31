@@ -2675,16 +2675,22 @@ function switchTab(tab) {
                 return label.charAt(0).toUpperCase() + label.slice(1);
             };
 
-            if (Array.isArray(state.fixtures) && state.fixtures.length >= expectedRounds) {
-                // Ajoute les dates et heures aux anciens matchs si elles manquent encore
+           if (Array.isArray(state.fixtures) && state.fixtures.length >= expectedRounds) {
+                // Force 1 seule journée par dimanche (1 match par équipe)
                 let updated = false;
                 state.fixtures.forEach((roundMatches, rIdx) => {
                     const roundDate = formatRoundDate(rIdx);
                     (roundMatches || []).forEach((m, mIdx) => {
-                        if (!m.date || !m.time) {
+                        if (m.date !== roundDate || !m.time) {
                             m.date = roundDate;
                             m.time = matchHours[mIdx % matchHours.length];
                             updated = true;
+                        }
+                    });
+                });
+                if (updated && typeof saveGame === 'function') saveGame();
+                return;
+            }
                         }
                     });
                 });
