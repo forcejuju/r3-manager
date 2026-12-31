@@ -2630,7 +2630,63 @@ function switchTab(tab) {
                 saveGame();
             }
         }
-         
+         // Génère automatiquement tous les matchs aller-retour de la saison
+        function ensureSeasonFixtures() {
+            state.league = state.league || [];
+            if (state.league.length < 2) return;
+            const teams = state.league.map(t => t.name);
+            if (teams.length % 2 !== 0) teams.push('EXEMPT');
+            const n = teams.length;
+            const expectedRounds = (n - 1) * 2;
+
+            if (Array.isArray(state.fixtures) && state.fixtures.length >= expectedRounds) {
+                return;
+            }
+
+            const firstLeg = [];
+            const rotation = [...teams];
+            for (let r = 0; r < n - 1; r++) {
+                const roundMatches = [];
+                for (let i = 0; i < n / 2; i++) {
+                    const home = rotation[i];
+                    const away = rotation[n - 1 - i];
+                    if (home !== 'EXEMPT' && away !== 'EXEMPT') {
+                        roundMatches.push({
+                            home,
+                            away,
+                            played: false,
+                            homeGoals: null,
+                            awayGoals: null,
+                            teamChoice: 'A'
+                        });
+                    }
+                }
+                firstLeg.push(roundMatches);
+                rotation.splice(1, 0, rotation.pop());
+            }
+
+            const secondLeg = firstLeg.map(roundMatches =>
+                roundMatches.map(m => ({
+                    home: m.away,
+                    away: m.home,
+                    played: false,
+                    homeGoals: null,
+                    awayGoals: null,
+                    teamChoice: 'A'
+                }))
+            );
+
+            state.fixtures = [...firstLeg, ...secondLeg];
+            if (typeof saveGame === 'function') saveGame();
+        }
+
+        // Permet d'assigner l'Équipe A ou l'Équipe B à un match du calendrier
+        function setMatchTeam(roundIdx, matchIdx, team) {
+            if (!state.fixtures || !state.fixtures[roundIdx] || !state.fixtures[roundIdx][matchIdx]) return;
+            state.fixtures[roundIdx][matchIdx].teamChoice = team;
+            if (typeof saveGame === 'function') saveGame();
+            renderView();
+        }
     </script>
     <script>
        function renderView() {
@@ -2659,7 +2715,61 @@ function switchTab(tab) {
                     </div>`;
                 return;
             }
+if (tab === 'calendar' || tab === 'calendrier' || tab === 'fixtures') {
+                ensureSquadTeams();
+                ensureSeasonFixtures();
+                const fixtures = state.fixtures || [];
+                const half = Math.ceil(fixtures.length / 2);
+                const myClub = state.clubName || 'Mon Club';
+                const currentRound = state.round || 0;
 
+                const roundsHtml = fixtures.map((roundMatches, rIdx) => {
+                    const isReturn = rIdx >= half;
+                    const legLabel = isReturn ? 'Retour' : 'Aller';
+                    const isCurrent = rIdx === currentRound;
+
+                    const matchesHtml = roundMatches.map((m, mIdx) => {
+                        const isMyMatch = m.home === myClub || m.away === myClub;
+                        const choice = m.teamChoice || 'A';
+                        const scoreText = m.played
+                            ? `<strong style="color:#f59e0b;">${m.homeGoals} - ${m.awayGoals}</strong>`
+                            : `<span style="color:#94a3b8;">vs</span>`;
+
+                        const teamSelector = isMyMatch ? `
+                            <div style="display:flex;gap:6px;align-items:center;">
+                                <button onclick="setMatchTeam(${rIdx}, ${mIdx}, 'A')" style="background:${choice==='A'?'#3b82f6':'#1e293b'};color:#fff;border:none;padding:4px 10px;border-radius:6px;cursor:pointer;font-size:12px;font-weight:${choice==='A'?'bold':'normal'};">Éq. A</button>
+                                <button onclick="setMatchTeam(${rIdx}, ${mIdx}, 'B')" style="background:${choice==='B'?'#f97316':'#1e293b'};color:#fff;border:none;padding:4px 10px;border-radius:6px;cursor:pointer;font-size:12px;font-weight:${choice==='B'?'bold':'normal'};">Éq. B</button>
+                            </div>` : `<span style="color:#64748b;font-size:12px;">-</span>`;
+
+                        return `
+                        <tr style="border-bottom:1px solid #334155;${isMyMatch ? 'background:#1e3a5f;' : ''}">
+                            <td style="padding:8px;text-align:right;font-weight:${m.home===myClub?'bold':'normal'};">${m.home}</td>
+                            <td style="padding:8px;text-align:center;width:80px;">${scoreText}</td>
+                            <td style="padding:8px;font-weight:${m.away===myClub?'bold':'normal'};">${m.away}</td>
+                            <td style="padding:8px;text-align:center;width:150px;">${teamSelector}</td>
+                        </tr>`;
+                    }).join('');
+
+                    return `
+                    <div style="background:#0f172a;border:1px solid ${isCurrent?'#22c55e':'#334155'};border-radius:8px;margin-bottom:14px;overflow:hidden;">
+                        <div style="background:${isCurrent?'#14532d':'#1e293b'};padding:8px 12px;font-weight:bold;display:flex;justify-content:space-between;align-items:center;">
+                            <span>Journée ${rIdx + 1} (${legLabel})</span>
+                            ${isCurrent ? '<span style="font-size:12px;color:#22c55e;">● Prochaine journée</span>' : ''}
+                        </div>
+                        <table style="width:100%;border-collapse:collapse;">
+                            <tbody>${matchesHtml}</tbody>
+                        </table>
+                    </div>`;
+                }).join('');
+
+                container.innerHTML = `
+                    <div style="padding:20px;color:#fff;">
+                        <h2 style="margin-top:0;">Calendrier – Saison Aller-Retour (${fixtures.length} journées)</h2>
+                        <p style="color:#94a3b8;font-size:14px;margin-top:-6px;margin-bottom:16px;">Choisis directement <strong>Éq. A</strong> ou <strong>Éq. B</strong> sur chacun de tes matchs.</p>
+                        ${roundsHtml || '<p>Aucun match généré pour le moment.</p>'}
+                    </div>`;
+                return;
+            }
            if (tab === 'squad' || tab === 'effectif') {
                 ensureSquadTeams();
                 const maxPlayers = 27;
