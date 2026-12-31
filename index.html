@@ -2651,6 +2651,7 @@ function switchTab(tab) {
             }
         }
          // Génère automatiquement tous les matchs aller-retour de la saison
+       // Génère automatiquement tous les matchs aller-retour de la saison avec des dates et heures réelles
         function ensureSeasonFixtures() {
             state.league = state.league || [];
             if (state.league.length < 2) return;
@@ -2658,6 +2659,81 @@ function switchTab(tab) {
             if (teams.length % 2 !== 0) teams.push('EXEMPT');
             const n = teams.length;
             const expectedRounds = (n - 1) * 2;
+
+            // Trouve le prochain dimanche à partir d'aujourd'hui pour démarrer le championnat
+            const baseDate = new Date();
+            const day = baseDate.getDay();
+            const daysUntilSunday = day === 0 ? 0 : (7 - day);
+            baseDate.setDate(baseDate.getDate() + daysUntilSunday);
+            baseDate.setHours(15, 0, 0, 0);
+
+            const matchHours = ['14h30', '15h00', '15h00', '16h00', '18h00'];
+            const formatRoundDate = (roundIndex) => {
+                const d = new Date(baseDate.getTime());
+                d.setDate(d.getDate() + roundIndex * 7);
+                const label = d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+                return label.charAt(0).toUpperCase() + label.slice(1);
+            };
+
+            if (Array.isArray(state.fixtures) && state.fixtures.length >= expectedRounds) {
+                // Ajoute les dates et heures aux anciens matchs si elles manquent encore
+                let updated = false;
+                state.fixtures.forEach((roundMatches, rIdx) => {
+                    const roundDate = formatRoundDate(rIdx);
+                    (roundMatches || []).forEach((m, mIdx) => {
+                        if (!m.date || !m.time) {
+                            m.date = roundDate;
+                            m.time = matchHours[mIdx % matchHours.length];
+                            updated = true;
+                        }
+                    });
+                });
+                if (updated && typeof saveGame === 'function') saveGame();
+                return;
+            }
+
+            const firstLeg = [];
+            const rotation = [...teams];
+            for (let r = 0; r < n - 1; r++) {
+                const roundDate = formatRoundDate(r);
+                const roundMatches = [];
+                for (let i = 0; i < n / 2; i++) {
+                    const home = rotation[i];
+                    const away = rotation[n - 1 - i];
+                    if (home !== 'EXEMPT' && away !== 'EXEMPT') {
+                        roundMatches.push({
+                            home,
+                            away,
+                            date: roundDate,
+                            time: matchHours[roundMatches.length % matchHours.length],
+                            played: false,
+                            homeGoals: null,
+                            awayGoals: null,
+                            teamChoice: 'A'
+                        });
+                    }
+                }
+                firstLeg.push(roundMatches);
+                rotation.splice(1, 0, rotation.pop());
+            }
+
+            const secondLeg = firstLeg.map((roundMatches, idx) => {
+                const roundDate = formatRoundDate(firstLeg.length + idx);
+                return roundMatches.map((m, mIdx) => ({
+                    home: m.away,
+                    away: m.home,
+                    date: roundDate,
+                    time: matchHours[mIdx % matchHours.length],
+                    played: false,
+                    homeGoals: null,
+                    awayGoals: null,
+                    teamChoice: 'A'
+                }));
+            });
+
+            state.fixtures = [...firstLeg, ...secondLeg];
+            if (typeof saveGame === 'function') saveGame();
+        }
 
             if (Array.isArray(state.fixtures) && state.fixtures.length >= expectedRounds) {
                 return;
@@ -2943,6 +3019,7 @@ if (tab === 'calendar' || tab === 'calendrier' || tab === 'fixtures') {
                     const matchesHtml = roundMatches.map((m, mIdx) => {
                         const isMyMatch = m.home === myClub || m.away === myClub;
                         const choice = m.teamChoice || 'A';
+                        const matchTime = m.time || '15h00';
                         const scoreText = m.played
                             ? `<strong style="color:#f59e0b;">${m.homeGoals} - ${m.awayGoals}</strong>`
                             : `<span style="color:#94a3b8;">vs</span>`;
@@ -2955,12 +3032,27 @@ if (tab === 'calendar' || tab === 'calendrier' || tab === 'fixtures') {
 
                         return `
                         <tr style="border-bottom:1px solid #334155;${isMyMatch ? 'background:#1e3a5f;' : ''}">
+                            <td style="padding:8px;width:72px;font-size:12px;color:#38bdf8;font-weight:bold;">${matchTime}</td>
                             <td style="padding:8px;text-align:right;font-weight:${m.home===myClub?'bold':'normal'};">${m.home}</td>
                             <td style="padding:8px;text-align:center;width:80px;">${scoreText}</td>
                             <td style="padding:8px;font-weight:${m.away===myClub?'bold':'normal'};">${m.away}</td>
                             <td style="padding:8px;text-align:center;width:150px;">${teamSelector}</td>
                         </tr>`;
                     }).join('');
+
+                    const roundDateLabel = (roundMatches[0] && roundMatches[0].date) ? roundMatches[0].date : '';
+
+                    return `
+                    <div style="background:#0f172a;border:1px solid ${isCurrent?'#22c55e':'#334155'};border-radius:8px;margin-bottom:14px;overflow:hidden;">
+                        <div style="background:${isCurrent?'#14532d':'#1e293b'};padding:8px 12px;font-weight:bold;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+                            <span>Journée ${rIdx + 1} (${legLabel})${roundDateLabel ? ` – <span style="color:#38bdf8;font-weight:normal;">${roundDateLabel}</span>` : ''}</span>
+                            ${isCurrent ? '<span style="font-size:12px;color:#22c55e;">● Prochaine journée</span>' : ''}
+                        </div>
+                        <table style="width:100%;border-collapse:collapse;">
+                            <tbody>${matchesHtml}</tbody>
+                        </table>
+                    </div>`;
+                }).join('');
 
                     return `
                     <div style="background:#0f172a;border:1px solid ${isCurrent?'#22c55e':'#334155'};border-radius:8px;margin-bottom:14px;overflow:hidden;">
