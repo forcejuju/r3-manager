@@ -2371,7 +2371,18 @@ if (typeof integrateRealManagersIntoLeague === 'function') window.integrateRealM
                 console.warn('saveGame ignoré:', e);
             }
         }
-
+function switchTab(tab) {
+            try {
+                if (typeof tab === 'string') {
+                    window.currentTab = tab;
+                }
+                if (typeof renderView === 'function') {
+                    renderView();
+                }
+            } catch (e) {
+                console.warn('switchTab ignoré:', e);
+            }
+        }
        function renderView() {
             const container = document.getElementById('main-view')
                 || document.getElementById('content')
@@ -2437,7 +2448,7 @@ if (typeof integrateRealManagersIntoLeague === 'function') window.integrateRealM
                             <tbody>${rows}</tbody>
                         </table>
                     </div>`;
-                return;
+                return;F
             }
 
             container.innerHTML = `<div style="padding:20px;color:#fff;"><h2>${tab}</h2><p>Section prête.</p></div>`;
