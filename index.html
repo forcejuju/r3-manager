@@ -2428,7 +2428,9 @@ function switchTab(tab) {
                     </div>`;
                 return;
             }
-
+if (typeof syncOtherLocalAccountsIntoLeague === 'function') {
+    syncOtherLocalAccountsIntoLeague();
+}
             if (tab === 'standings' || tab === 'classement') {
                 const sorted = [...(state.league || [])].sort((a, b) => (b.pts || 0) - (a.pts || 0) || ((b.gf - b.ga) - (a.gf - a.ga)));
                 const rows = sorted.map((t, i) => `
