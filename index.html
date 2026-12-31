@@ -268,6 +268,7 @@
                 </div>
                 <button class="nav-btn" data-tab="xp" onclick="switchTab('xp')">📈 XP Joueurs</button>
                 <button class="nav-btn" data-tab="calendar" onclick="switchTab('calendar')">📅 Calendrier</button>
+<button class="nav-btn" data-tab="friendlies" onclick="switchTab('friendlies')">🤝 Matchs amicaux</button>
                 <button class="nav-btn" data-tab="standings" onclick="switchTab('standings')">📊 Classement</button>
                 <button class="nav-btn" data-tab="match" onclick="switchTab('match')">⚽ Match (3 min)</button>
                 <button class="nav-btn" data-tab="cups" onclick="switchTab('cups')">🏆 Coupes & LDC</button>
@@ -2686,7 +2687,83 @@ function switchTab(tab) {
             state.fixtures[roundIdx][matchIdx].teamChoice = team;
             if (typeof saveGame === 'function') saveGame();
             renderView();
-        }// Gestion des 5 matchs amicaux par jour et des primes de match
+        }// Permet de choisir l'équipe (A ou B) alignée pour le prochain match directement depuis l'onglet Effectif
+        function setNextMatchTeam(team) {
+            ensureSquadTeams();
+            ensureSeasonFixtures();
+            const roundIdx = state.round || 0;
+            const myClub = state.clubName || 'Mon Club';
+            const roundMatches = (state.fixtures && state.fixtures[roundIdx]) || [];
+            const myMatch = roundMatches.find(m => m.home === myClub || m.away === myClub);
+            if (myMatch) {
+                myMatch.teamChoice = team;
+            }
+            window.selectedSquadTeam = team;
+            state.activeLineupTeam = team;
+            if (typeof saveGame === 'function') saveGame();
+            renderView();
+        }
+            // Lance le match officiel de la journée en cours et met à jour le classement + primes
+        function startMatch() {
+            ensureSquadTeams();
+            ensureSeasonFixtures();
+            const roundIdx = state.round || 0;
+            const fixtures = state.fixtures || [];
+            if (!fixtures[roundIdx]) {
+                return;
+            }
+            const myClub = state.clubName || 'Mon Club';
+            const roundMatches = fixtures[roundIdx];
+            const myMatch = roundMatches.find(m => m.home === myClub || m.away === myClub);
+
+            if (myMatch && !myMatch.played) {
+                const choice = myMatch.teamChoice || 'A';
+                const myPlayers = (state.squad || []).filter(p => (p.team || 'A') === choice);
+                const avgOvr = myPlayers.length
+                    ? myPlayers.reduce((sum, p) => sum + (p.ovr || 60), 0) / myPlayers.length
+                    : 60;
+                const oppOvr = 58 + Math.floor(Math.random() * 12);
+
+                const myGoals = Math.max(0, Math.floor(Math.random() * 4) + (avgOvr > oppOvr + 3 ? 1 : 0));
+                const oppGoals = Math.max(0, Math.floor(Math.random() * 3) + (oppOvr > avgOvr + 3 ? 1 : 0));
+
+                const isHome = myMatch.home === myClub;
+                myMatch.homeGoals = isHome ? myGoals : oppGoals;
+                myMatch.awayGoals = isHome ? oppGoals : myGoals;
+                myMatch.played = true;
+
+                const result = myGoals > oppGoals ? 'W' : (myGoals === oppGoals ? 'D' : 'L');
+                if (typeof awardMatchBonus === 'function') awardMatchBonus(result);
+
+                // Mise à jour du classement pour mon club
+                const userRow = (state.league || []).find(t => t.isUser || t.name === myClub);
+                if (userRow) {
+                    userRow.gf = (userRow.gf || 0) + myGoals;
+                    userRow.ga = (userRow.ga || 0) + oppGoals;
+                    if (result === 'W') { userRow.pts = (userRow.pts || 0) + 3; userRow.w = (userRow.w || 0) + 1; }
+                    else if (result === 'D') { userRow.pts = (userRow.pts || 0) + 1; userRow.d = (userRow.d || 0) + 1; }
+                    else { userRow.l = (userRow.l || 0) + 1; }
+                }
+            }
+
+            // Simulation rapide des autres matchs de la journée
+            roundMatches.forEach(m => {
+                if (!m.played) {
+                    m.homeGoals = Math.floor(Math.random() * 4);
+                    m.awayGoals = Math.floor(Math.random() * 4);
+                    m.played = true;
+                }
+            });
+
+            if (roundIdx + 1 < fixtures.length) {
+                state.round = roundIdx + 1;
+            }
+
+            if (typeof saveGame === 'function') saveGame();
+            if (typeof syncClubToFirebase === 'function') syncClubToFirebase();
+            renderView();
+        }
+            // Gestion des 5 matchs amicaux par jour et des primes de match
         
             function ensureDailyFriendlies() {
             const today = new Date().toISOString().slice(0, 10);
@@ -3092,6 +3169,37 @@ if (typeof syncOtherLocalAccountsIntoLeague === 'function') {
                         <h2 style="margin-top:0;">Calendrier – Saison Aller-Retour (${fixtures.length} journées)</h2>
                         <p style="color:#94a3b8;font-size:14px;margin-top:-6px;margin-bottom:16px;">Choisis directement <strong>Éq. A</strong> ou <strong>Éq. B</strong> sur chacun de tes matchs.</p>
                         ${roundsHtml || '<p>Aucun match généré pour le moment.</p>'}
+                    </div>`;
+                return;
+            }
+           if (tab === 'friendlies' || tab === 'amicaux' || tab === 'amical') {
+                ensureSquadTeams();
+                ensureDailyFriendlies();
+                const fr = state.friendlies;
+                const remaining = Math.max(0, fr.maxPerDay - fr.played);
+
+                const friendlyHistoryHtml = fr.history.length ? fr.history.map(h => `
+                    <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #1e293b;font-size:14px;">
+                        <span>${h.time} – Éq. ${h.teamChoice} vs ${h.opponent}</span>
+                        <span style="font-weight:bold;color:${h.result==='W'?'#22c55e':(h.result==='D'?'#f59e0b':'#ef4444')};">${h.myGoals} - ${h.oppGoals}</span>
+                        <span style="color:#22c55e;font-weight:bold;">+${h.prize} €</span>
+                    </div>`).join('') : `<div style="color:#94a3b8;font-size:14px;">Aucun match amical joué aujourd'hui.</div>`;
+
+                container.innerHTML = `
+                    <div style="padding:20px;color:#fff;">
+                        <h2 style="margin-top:0;">Matchs Amicaux</h2>
+                        <div style="background:#0f172a;border:1px solid #3b82f6;border-radius:10px;padding:18px;">
+                            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+                                <h3 style="margin:0;">Matchs du jour : <span style="color:${remaining>0?'#22c55e':'#ef4444'};">${fr.played} / ${fr.maxPerDay}</span></h3>
+                                <span style="font-size:13px;color:#f59e0b;">Prime : 500 € / match (+1 000 € victoire, +400 € nul)</span>
+                            </div>
+                            <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:16px;">
+                                <button onclick="playFriendlyMatch('A')" ${remaining===0?'disabled':''} style="background:${remaining>0?'#3b82f6':'#334155'};color:#fff;border:none;padding:10px 18px;border-radius:6px;cursor:${remaining>0?'pointer':'not-allowed'};font-weight:bold;">Jouer Amical (Éq. A)</button>
+                                <button onclick="playFriendlyMatch('B')" ${remaining===0?'disabled':''} style="background:${remaining>0?'#f97316':'#334155'};color:#fff;border:none;padding:10px 18px;border-radius:6px;cursor:${remaining>0?'pointer':'not-allowed'};font-weight:bold;">Jouer Amical (Éq. B)</button>
+                            </div>
+                            <h4 style="margin:0 0 10px 0;color:#94a3b8;">Historique d'aujourd'hui</h4>
+                            <div>${friendlyHistoryHtml}</div>
+                        </div>
                     </div>`;
                 return;
             }
