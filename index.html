@@ -5792,10 +5792,14 @@ if (tab === 'calendar' || tab === 'calendrier' || tab === 'fixtures') {
                     const matchesHtml = roundMatches.map((m, mIdx) => {
                         const isMyMatch = m.home === myClub || m.away === myClub;
                         const choice = m.teamChoice || 'A';
+                        const matchTs = m.timestamp || null;
+                        const nowTs = Date.now();
+                        const canPlayNow = !matchTs || nowTs >= matchTs;
+                        const formattedTime = m.time || '15h00';
                         return `
                         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding:8px 10px;border-bottom:1px solid #1e293b;background:${isMyMatch ? 'rgba(30,58,95,0.45)' : 'transparent'};">
                             <div style="font-size:13px;min-width:180px;">
-                                <span style="color:#f59e0b;font-weight:bold;margin-right:6px;">${m.time || '15h00'}</span>
+                                <span style="color:#f59e0b;font-weight:bold;margin-right:6px;">${formattedTime}</span>
                                 <span style="font-weight:${m.home === myClub ? 'bold' : 'normal'};">${m.home}</span>
                                 <span style="color:#64748b;margin:0 4px;">vs</span>
                                 <span style="font-weight:${m.away === myClub ? 'bold' : 'normal'};">${m.away}</span>
@@ -5806,7 +5810,11 @@ if (tab === 'calendar' || tab === 'calendrier' || tab === 'fixtures') {
                                 ` : isMyMatch ? `
                                     <button onclick="setMatchTeam(${rIdx}, ${mIdx}, 'A')" style="background:${choice==='A'?'#3b82f6':'#1e293b'};color:#fff;border:1px solid ${choice==='A'?'#60a5fa':'#334155'};padding:4px 9px;border-radius:6px;cursor:pointer;font-size:11px;font-weight:bold;">Éq. A</button>
                                     <button onclick="setMatchTeam(${rIdx}, ${mIdx}, 'B')" style="background:${choice==='B'?'#f97316':'#1e293b'};color:#fff;border:1px solid ${choice==='B'?'#fb923c':'#334155'};padding:4px 9px;border-radius:6px;cursor:pointer;font-size:11px;font-weight:bold;">Éq. B</button>
-                                    ${rIdx === currentRound ? `<button onclick="startLiveMatch('${choice}', '${m.home === myClub ? m.away : m.home}', true, ${rIdx}, ${mIdx})" style="background:#22c55e;color:#fff;border:none;padding:4px 10px;border-radius:6px;cursor:pointer;font-size:11px;font-weight:bold;">▶ Jouer</button>` : ''}
+                                    ${rIdx === currentRound ? (
+                                        canPlayNow
+                                            ? `<button onclick="startLiveMatch('${choice}', '${m.home === myClub ? m.away : m.home}', true, ${rIdx}, ${mIdx})" style="background:#22c55e;color:#fff;border:none;padding:4px 10px;border-radius:6px;cursor:pointer;font-size:11px;font-weight:bold;">▶ Jouer</button>`
+                                            : `<span style="background:#1e293b;color:#94a3b8;border:1px solid #334155;padding:4px 10px;border-radius:6px;font-size:11px;font-weight:bold;">⏳ Coup d'envoi à ${formattedTime}</span>`
+                                    ) : ''}
                                 ` : `
                                     <span style="font-size:11px;color:#64748b;">À venir</span>
                                 `}
@@ -5831,6 +5839,7 @@ if (tab === 'calendar' || tab === 'calendrier' || tab === 'fixtures') {
                         ${roundsHtml || '<div style="color:#94a3b8;">Aucun match généré.</div>'}
                     </div>`;
                 return;
+            }
             }
             if (tab === 'standings' || tab === 'classement') {
                 if (typeof syncOtherLocalAccountsIntoLeague === 'function') {
