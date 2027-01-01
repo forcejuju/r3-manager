@@ -1186,7 +1186,183 @@ if (window.currentTab === 'live_match') {
     renderView();
 }
 }
+// =========================================================================
+// 1. MOTEUR DE MATCH EN DIRECT (3 minutes réelles, pause, tactique, formation)
+// =========================================================================
+function ensureLiveMatchTicker() {
+    if (liveMatchInterval) clearInterval(liveMatchInterval);
+    if (!window.liveMatch || !window.liveMatch.active) return;
+    const speed = Number(window.liveMatch.speed) || 2000;
+    liveMatchInterval = setInterval(() => {
+        try {
+            if (typeof tickLiveMatch === 'function') tickLiveMatch();
+        } catch (err) {
+            console.warn('Erreur tickLiveMatch:', err);
+        }
+    }, speed);
+}
 
+function setLiveFormation(newComp) {
+    if (!window.liveMatch || !window.liveMatch.active) return;
+    if (window.liveMatch.formation === newComp) return;
+    window.liveMatch.formation = newComp;
+    if (typeof state !== 'undefined' && state && state.teamComps) {
+        state.teamComps[window.liveMatch.teamChoice] = newComp;
+    }
+    window.liveMatch.events.unshift({
+        min: window.liveMatch.minute,
+        text: `Changement de système : l'équipe passe en <strong>${newComp}</strong>.`,
+        type: 'tactic'
+    });
+    if (typeof renderView === 'function') renderView();
+}
+
+function toggleLivePause() {
+    if (!window.liveMatch || !window.liveMatch.active) return;
+    window.liveMatch.paused = !window.liveMatch.paused;
+    if (typeof renderView === 'function') renderView();
+}
+
+// =========================================================================
+// 2. ADMIN : TOUS LES CLUBS INSCRITS + MULTICOMPTES + AIDE FINANCIÈRE
+// =========================================================================
+async function fetchAllRegisteredClubsForAdmin() {
+    const clubsMap = new Map();
+    const myClub = (typeof state !== 'undefined' && state && state.clubName) || 'Mon Club';
+    clubsMap.set(myClub, {
+        name: myClub,
+        manager: (typeof state !== 'undefined' && state && state.managerName) || 'Coach R3',
+        source: 'Actuel',
+        budget: (typeof state !== 'undefined' && state && state.budget) || 0,
+        pts: ((typeof state !== 'undefined' && state && state.league) || []).find(t => t.name === myClub)?.pts || 0
+    });
+    try {
+        for (let i = 0; i < localStorage.length; i++) {
+            const key = localStorage.key(i);
+            if (!key) continue;
+            if (key.includes('r3_manager_save') || key.includes('r3_slot') || key.includes('slot_')) {
+                const parsed = JSON.parse(localStorage.getItem(key) || 'null');
+                if (parsed && parsed.clubName) {
+                    const ex = clubsMap.get(parsed.clubName);
+                    clubsMap.set(parsed.clubName, {
+                        name: parsed.clubName,
+                        manager: parsed.managerName || 'Coach Local',
+                        source: ex ? `${ex.source} + Local/Multi` : 'Local / Multi',
+                        budget: parsed.budget || 0,
+                        pts: (parsed.league || []).find(t => t.name === parsed.clubName)?.pts || 0
+                    });
+                }
+            }
+        }
+    } catch (e) {
+        console.warn('Erreur lecture comptes locaux admin:', e);
+    }
+    if (typeof db !== 'undefined' && db) {
+        try {
+            const snap = await db.collection('clubs').get();
+            snap.forEach(doc => {
+                const d = doc.data();
+                if (!d || !d.name) return;
+                const ex = clubsMap.get(d.name);
+                clubsMap.set(d.name, {
+                    name: d.name,
+                    manager: d.manager || 'En ligne',
+                    source: ex ? `${ex.source} + Cloud` : 'Cloud / En ligne',
+                    budget: d.budget ?? ex?.budget ?? 0,
+                    pts: d.pts ?? ex?.pts ?? 0
+                });
+            });
+        } catch (e) {
+            console.warn('Erreur lecture clubs Firestore admin:', e);
+        }
+    }
+    return [...clubsMap.values()];
+}
+
+async function grantAdminFinancialAid(amount) {
+    const aid = Number(amount) || 0;
+    if (aid <= 0 || typeof state === 'undefined' || !state) return;
+    state.budget = (state.budget || 0) + aid;
+    (state.league || []).forEach(t => { t.budget = (t.budget || 0) + aid; });
+    try {
+        for (let i = 0; i < localStorage.length; i++) {
+            const key = localStorage.key(i);
+            if (!key) continue;
+            if (key.includes('r3_manager_save') || key.includes('r3_slot') || key.includes('slot_')) {
+                const parsed = JSON.parse(localStorage.getItem(key) || 'null');
+                if (parsed && typeof parsed === 'object' && 'budget' in parsed) {
+                    parsed.budget = (parsed.budget || 0) + aid;
+                    localStorage.setItem(key, JSON.stringify(parsed));
+                }
+            }
+        }
+    } catch (e) {
+        console.warn('Erreur aide financière locale:', e);
+    }
+    if (typeof db !== 'undefined' && db) {
+        try {
+            const snap = await db.collection('clubs').get();
+            const batch = db.batch();
+            snap.forEach(doc => {
+                batch.set(doc.ref, { budget: Number(doc.data()?.budget || 0) + aid, lastAidAt: Date.now() }, { merge: true });
+            });
+            await batch.commit();
+        } catch (e) {
+            console.warn('Erreur aide financière Firestore:', e);
+        }
+    }
+    if (typeof saveGame === 'function') saveGame();
+    if (typeof syncClubToFirebase === 'function') syncClubToFirebase();
+    if (typeof renderView === 'function') renderView();
+}
+
+// =========================================================================
+// 3. EFFECTIF : XP + MONTÉE DE NIVEAU AUTOMATIQUE (100 XP = +1 NIVEAU)
+// =========================================================================
+function grantPlayerXp(playerIdx, xpGain) {
+    if (typeof ensureSquadTeams === 'function') ensureSquadTeams();
+    if (typeof state === 'undefined' || !state || !Array.isArray(state.squad)) return;
+    const p = state.squad[playerIdx];
+    if (!p) return;
+    p.xp = (p.xp || 0) + (Number(xpGain) || 0);
+    p.ovr = p.ovr || 60;
+    while (p.xp >= 100 && p.ovr < 99) {
+        p.xp -= 100;
+        p.ovr += 1;
+    }
+    if (typeof saveGame === 'function') saveGame();
+    if (typeof renderView === 'function') renderView();
+}
+
+// =========================================================================
+// 4. ENTRAÎNEMENT : 1 ENTRAÎNEMENT GRATUIT PAR JOUR
+// =========================================================================
+function getTodayKey() {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
+function claimDailyFreeTraining(focusTeam = 'ALL') {
+    if (typeof ensureSquadTeams === 'function') ensureSquadTeams();
+    if (typeof state === 'undefined' || !state) return;
+    state.dailyTraining = state.dailyTraining || { lastClaimDate: null, totalSessions: 0 };
+    const today = getTodayKey();
+    if (state.dailyTraining.lastClaimDate === today) return;
+    (state.squad || []).forEach(p => {
+        if (focusTeam === 'ALL' || (p.team || 'A') === focusTeam) {
+            p.xp = (p.xp || 0) + 45;
+            p.ovr = p.ovr || 60;
+            while (p.xp >= 100 && p.ovr < 99) {
+                p.xp -= 100;
+                p.ovr += 1;
+            }
+        }
+    });
+    state.dailyTraining.lastClaimDate = today;
+    state.dailyTraining.totalSessions = (state.dailyTraining.totalSessions || 0) + 1;
+    if (typeof saveGame === 'function') saveGame();
+    if (typeof renderView === 'function') renderView();
+}
         
         function getSlotInfo(slot) {
             try {
