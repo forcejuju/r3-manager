@@ -5694,16 +5694,7 @@ if (typeof syncOtherLocalAccountsIntoLeague === 'function') {
                             <p style="color:#94a3b8;font-size:13px;margin:0 0 16px 0;">Entrez votre code administrateur pour accéder à la gestion des clubs et des multicomptes.</p>
                             <input id="r3-admin-pin-input" type="password" placeholder="Code admin..." style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:8px;border:1px solid #334155;background:#0b1220;color:#fff;margin-bottom:10px;font-size:14px;">
                             <div id="r3-admin-pin-error" style="color:#ef4444;font-size:12px;min-height:16px;margin-bottom:8px;"></div>
-                            <button onclick="
-                                const val = (document.getElementById('r3-admin-pin-input')?.value || '').trim();
-                                if (val === '${ADMIN_PIN}') {
-                                    window.isR3AdminUnlocked = true;
-                                    renderView();
-                                } else {
-                                    const err = document.getElementById('r3-admin-pin-error');
-                                    if (err) err.textContent = 'Code incorrect.';
-                                }
-                            " style="width:100%;background:#10b981;color:#fff;border:none;padding:10px 16px;border-radius:8px;cursor:pointer;font-weight:bold;">Déverrouiller</button>
+                            <button onclick="const val=(document.getElementById('r3-admin-pin-input')?.value||'').trim();if(val==='${ADMIN_PIN}'){window.isR3AdminUnlocked=true;renderView();}else{const err=document.getElementById('r3-admin-pin-error');if(err)err.textContent='Code incorrect.';}" style="width:100%;background:#10b981;color:#fff;border:none;padding:10px 16px;border-radius:8px;cursor:pointer;font-weight:bold;">Déverrouiller</button>
                         </div>`;
                     return;
                 }
