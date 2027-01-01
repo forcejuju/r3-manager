@@ -5784,91 +5784,54 @@ if (tab === 'calendar' || tab === 'calendrier' || tab === 'fixtures') {
                 ensureSquadTeams();
                 ensureSeasonFixtures();
                 const fixtures = state.fixtures || [];
-                const half = Math.ceil(fixtures.length / 2);
                 const myClub = state.clubName || 'Mon Club';
                 const currentRound = state.round || 0;
 
                 const roundsHtml = fixtures.map((roundMatches, rIdx) => {
-                    const isReturn = rIdx >= half;
-                    const legLabel = isReturn ? 'Retour' : 'Aller';
-                    const isCurrent = rIdx === currentRound;
-
+                    const roundDate = roundMatches[0]?.date || `Journée ${rIdx + 1}`;
                     const matchesHtml = roundMatches.map((m, mIdx) => {
                         const isMyMatch = m.home === myClub || m.away === myClub;
                         const choice = m.teamChoice || 'A';
-                        const matchTime = m.time || '15h00';
-                        const scoreText = m.played
-                            ? `<strong style="color:#f59e0b;">${m.homeGoals} - ${m.awayGoals}</strong>`
-                            : `<span style="color:#94a3b8;">vs</span>`;
-
-                        const teamSelector = isMyMatch ? `
-                            <div style="display:flex;gap:6px;align-items:center;">
-                                <button onclick="setMatchTeam(${rIdx}, ${mIdx}, 'A')" style="background:${choice==='A'?'#3b82f6':'#1e293b'};color:#fff;border:none;padding:4px 10px;border-radius:6px;cursor:pointer;font-size:12px;font-weight:${choice==='A'?'bold':'normal'};">Éq. A</button>
-                                <button onclick="setMatchTeam(${rIdx}, ${mIdx}, 'B')" style="background:${choice==='B'?'#f97316':'#1e293b'};color:#fff;border:none;padding:4px 10px;border-radius:6px;cursor:pointer;font-size:12px;font-weight:${choice==='B'?'bold':'normal'};">Éq. B</button>
-                           ${!m.played ? `<button onclick="startLiveMatch('${choice}', '${opponentName}', true, ${rIdx}, ${mIdx})" style="background:#22c55e;color:#fff;border:none;padding:4px 8px;border-radius:6px;cursor:pointer;font-size:12px;font-weight:bold;">▶ Direct</button>` : ''}
-                            </div>` : `<span style="color:#64748b;font-size:12px;">-</span>`;
-
                         return `
-                        <tr style="border-bottom:1px solid #334155;${isMyMatch ? 'background:#1e3a5f;' : ''}">
-                            <td style="padding:8px;width:72px;font-size:12px;color:#38bdf8;font-weight:bold;">${matchTime}</td>
-                            <td style="padding:8px;text-align:right;font-weight:${m.home===myClub?'bold':'normal'};">${m.home}</td>
-                            <td style="padding:8px;text-align:center;width:80px;">${scoreText}</td>
-                            <td style="padding:8px;font-weight:${m.away===myClub?'bold':'normal'};">${m.away}</td>
-                            <td style="padding:8px;text-align:center;width:150px;">${teamSelector}</td>
-                        </tr>`;
+                        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding:8px 10px;border-bottom:1px solid #1e293b;background:${isMyMatch ? 'rgba(30,58,95,0.45)' : 'transparent'};">
+                            <div style="font-size:13px;min-width:180px;">
+                                <span style="color:#f59e0b;font-weight:bold;margin-right:6px;">${m.time || '15h00'}</span>
+                                <span style="font-weight:${m.home === myClub ? 'bold' : 'normal'};">${m.home}</span>
+                                <span style="color:#64748b;margin:0 4px;">vs</span>
+                                <span style="font-weight:${m.away === myClub ? 'bold' : 'normal'};">${m.away}</span>
+                            </div>
+                            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                                ${m.played ? `
+                                    <span style="background:#1e293b;color:#22c55e;font-weight:bold;padding:3px 8px;border-radius:6px;font-size:12px;">${m.homeGoals} - ${m.awayGoals}</span>
+                                ` : isMyMatch ? `
+                                    <button onclick="setMatchTeam(${rIdx}, ${mIdx}, 'A')" style="background:${choice==='A'?'#3b82f6':'#1e293b'};color:#fff;border:1px solid ${choice==='A'?'#60a5fa':'#334155'};padding:4px 9px;border-radius:6px;cursor:pointer;font-size:11px;font-weight:bold;">Éq. A</button>
+                                    <button onclick="setMatchTeam(${rIdx}, ${mIdx}, 'B')" style="background:${choice==='B'?'#f97316':'#1e293b'};color:#fff;border:1px solid ${choice==='B'?'#fb923c':'#334155'};padding:4px 9px;border-radius:6px;cursor:pointer;font-size:11px;font-weight:bold;">Éq. B</button>
+                                    ${rIdx === currentRound ? `<button onclick="startLiveMatch('${choice}', '${m.home === myClub ? m.away : m.home}', true, ${rIdx}, ${mIdx})" style="background:#22c55e;color:#fff;border:none;padding:4px 10px;border-radius:6px;cursor:pointer;font-size:11px;font-weight:bold;">▶ Jouer</button>` : ''}
+                                ` : `
+                                    <span style="font-size:11px;color:#64748b;">À venir</span>
+                                `}
+                            </div>
+                        </div>`;
                     }).join('');
 
-                    const roundDateLabel = (roundMatches[0] && roundMatches[0].date) ? roundMatches[0].date : '';
-
                     return `
-                    <div style="background:#0f172a;border:1px solid ${isCurrent?'#22c55e':'#334155'};border-radius:8px;margin-bottom:14px;overflow:hidden;">
-                        <div style="background:${isCurrent?'#14532d':'#1e293b'};padding:8px 12px;font-weight:bold;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-                            <span>Journée ${rIdx + 1} (${legLabel})${roundDateLabel ? ` – <span style="color:#38bdf8;font-weight:normal;">${roundDateLabel}</span>` : ''}</span>
-                            ${isCurrent ? '<span style="font-size:12px;color:#22c55e;">● Prochaine journée</span>' : ''}
+                    <div style="background:#0f172a;border:1px solid ${rIdx === currentRound ? '#38bdf8' : '#1e293b'};border-radius:10px;margin-bottom:12px;overflow:hidden;">
+                        <div style="background:#1e293b;padding:8px 12px;display:flex;justify-content:space-between;align-items:center;">
+                            <strong style="font-size:13px;">Journée ${rIdx + 1} · ${roundDate}</strong>
+                            ${rIdx === currentRound ? '<span style="font-size:11px;color:#38bdf8;font-weight:bold;">Prochaine journée</span>' : ''}
                         </div>
-                        <table style="width:100%;border-collapse:collapse;">
-                            <tbody>${matchesHtml}</tbody>
-                        </table>
+                        ${matchesHtml}
                     </div>`;
-                
-
-                    
                 }).join('');
 
                 container.innerHTML = `
-                    <div style="padding:20px;color:#fff;">
-                        <h2 style="margin-top:0;">Calendrier – Saison Aller-Retour (${fixtures.length} journées)</h2>
-                        <p style="color:#94a3b8;font-size:14px;margin-top:-6px;margin-bottom:16px;">Choisis directement <strong>Éq. A</strong> ou <strong>Éq. B</strong> sur chacun de tes matchs.</p>
-                        ${roundsHtml || '<p>Aucun match généré pour le moment.</p>'}
+                    <div style="padding:16px;color:#fff;max-width:920px;margin:0 auto;">
+                        <h2 style="margin:0 0 12px 0;">📅 Calendrier de la saison</h2>
+                        <p style="color:#94a3b8;font-size:13px;margin:0 0 14px 0;">Choisis directement <strong>Éq. A</strong> ou <strong>Éq. B</strong> pour chaque match de ton club.</p>
+                        ${roundsHtml || '<div style="color:#94a3b8;">Aucun match généré.</div>'}
                     </div>`;
                 return;
             }
-          if (tab === 'squad'
-    return;
-}
-             
-if (typeof syncOtherLocalAccountsIntoLeague === 'function') {
-    syncOtherLocalAccountsIntoLeague();
-}if (tab === 'match') {
-    // Force l'ouverture du Match en Direct (3 min) à la place de la simulation instantanée
-    if (window.liveMatch && window.liveMatch.active) {
-        window.currentTab = 'live_match';
-        renderView();
-        return;
-    }
-    ensureSeasonFixtures();
-    const roundIdx = state.round || 0;
-    const myClub = state.clubName || 'Mon Club';
-    const roundMatches = (state.fixtures && state.fixtures[roundIdx]) || [];
-    const matchIdx = roundMatches.findIndex(m => m.home === myClub || m.away === myClub);
-    const myMatch = matchIdx !== -1 ? roundMatches[matchIdx] : null;
-    if (myMatch && !myMatch.played) {
-        const opp = (myMatch.home === myClub ? myMatch.away : myMatch.home);
-        const choice = myMatch.teamChoice || 'A';
-        startLiveMatch(choice, opp, true, roundIdx, matchIdx);
-        return;
-    }
-}
             if (tab === 'standings' || tab === 'classement') {
                 if (typeof syncOtherLocalAccountsIntoLeague === 'function') {
                     syncOtherLocalAccountsIntoLeague();
